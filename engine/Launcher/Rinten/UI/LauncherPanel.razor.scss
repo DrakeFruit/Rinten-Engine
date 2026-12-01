@@ -556,13 +556,13 @@ LauncherPanel
 	//The one plain button that deletes something: the words say no, the plate stays the plate.
 	.button.plain.danger
 	{
-		i, .caption { color: $red; }
+		i, .caption { color: $red-text; }
 
 		&:hover
 		{
 			background-color: rgba( $red, 0.12 );
 
-			i, .caption { color: $red; }
+			i, .caption { color: $red-text; }
 		}
 	}
 
@@ -788,9 +788,9 @@ LauncherPanel
 				text-overflow: ellipsis;
 			}
 
-			.caption.warn { color: $red; }
+			.caption.warn { color: $red-text; }
 
-			i.warn { color: $red; }
+			i.warn { color: $red-text; }
 
 			.dot
 			{
@@ -948,7 +948,7 @@ LauncherPanel
 
 		.when
 		{
-			color: $red;
+			color: $red-text;
 
 			animation-name: editor-breathe;
 			animation-duration: 1.2s;
@@ -1344,14 +1344,14 @@ LauncherPanel
 		i
 		{
 			font-size: 18px;
-			color: $red;
+			color: $red-text;
 		}
 
 		.caption
 		{
 			margin-left: 10px;
 
-			color: $red;
+			color: $red-text;
 		}
 	}
 
@@ -1394,12 +1394,12 @@ LauncherPanel
 		//What is missing, in the place the path would be. Red is no.
 		.where.bad
 		{
-			i { color: $red; }
+			i { color: $red-text; }
 
 			.caption
 			{
 				font-family: $font;
-				color: $red;
+				color: $red-text;
 			}
 		}
 	}
@@ -1506,7 +1506,7 @@ LauncherPanel
 			overflow: hidden;
 
 			font-family: $font;
-			color: $red;
+			color: $red-text;
 			text-overflow: ellipsis;
 		}
 
@@ -1650,7 +1650,7 @@ LauncherPanel
 	{
 		border-top-color: rgba( $red, 0.35 );
 
-		> i, .caption { color: $red; }
+		> i, .caption { color: $red-text; }
 	}
 }
 

@@ -124,6 +124,12 @@ $green: #8DB53E;
 //No. Not a pure red - on greys this dark that reads as an error dialog rather than as a state.
 $red: #D4574E;
 
+//The same no, light enough to read. $red is for plates, borders and the rotor; as 10px text on the card
+//or on a slab it measures 2.4-3.6:1, and the places it is used for words are the ones the user most has
+//to read - a refusal, and the warning that asks before deleting. This one clears 4.5:1 on the card, the
+//slab, its hover, and the red-tinted plates alike.
+$red-text: #F5B0A8;
+
 //Careful, and kept. A warm gold rather than a yellow: yellow on this grey is a highlighter
 //pen, and what this marks is something somebody chose to keep in front of them.
 $gold: #E0B252;
