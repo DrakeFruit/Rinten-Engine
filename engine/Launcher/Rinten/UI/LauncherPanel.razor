@@ -14,6 +14,7 @@
 		@* Where the window is. Home is the list of projects, from wherever the
 		   making of one had got to; the row under it is that making. *@
 		<div class="nav tab @(Section == Part.Projects && Showing == Page.Projects ? "on" : "")"
+			tooltip="Projects"
 			onclick=@( () => Go( Part.Projects ) )>
 			<i>home</i>
 			<div class="caption">Home</div>
@@ -44,6 +45,9 @@
 			<i class="out">open_in_new</i>
 		</div>
 
+		@* The launcher's own version, which is worth having in front of somebody rather than in a tooltip on the mark. *@
+		<div class="stamp" tooltip="Rinten launcher version">rinten @Version</div>
+
 		@* Community links in the corner by the logo *@
 		<div class="corners">
 			<CommunityLinks />
@@ -58,12 +62,20 @@
 			@if ( Section == Part.Projects && Showing == Page.Projects )
 			{
 				<TextField @ref="Search" class="search" />
+
+				@* The verb a first-timer looks for, out where they look for it rather than three pages
+				   inside Create New Project. It opens rather than makes: the project is already there. *@
+				<div class="button open" tooltip="Open a project that is already on this machine (Ctrl+O)"
+					onclick=@( () => AddFromFolder( true ) )>
+					<i>folder_open</i>
+					<div class="caption">Open project</div>
+				</div>
 			}
 			else
 			{
 				@if ( Section == Part.Projects )
 				{
-					<div class="back square" onclick=@Back>
+					<div class="back square" tooltip="Back" onclick=@Back>
 						<i>arrow_back</i>
 					</div>
 				}
@@ -78,7 +90,7 @@
 
 			@if ( Section == Part.Versions )
 			{
-				<div class="button ghost @(Versions.Loading ? "off" : "")" onclick=@RefreshVersions>
+				<div class="button ghost @(Versions.Loading ? "off" : "")" tooltip="Read the releases again" onclick=@RefreshVersions>
 					<i>refresh</i>
 				</div>
 			}
@@ -113,20 +125,27 @@
 						{
 							@{ var project = group.Projects[at]; }
 
-							<div class="card @(project == Opening ? "opening" : "") @(IsPorting( project ) ? "porting" : "")"
+							<div class="card @(project == Opening ? "opening" : "") @(IsPorting( project ) ? "porting" : "") @(JustArrived( project ) ? "arrived" : "")"
+								tooltip="@OpenHint( project )"
 								style="animation-delay: @Stagger( index + at )"
 								onclick=@( () => Open( project ) )>
 
 								@if ( IsPorting( project ) || project == Opening )
 								{
-									@* Two passes of light over the card, at two speeds.
-									   Red while a porter writes into it, green while it
-									   opens: the same movement either way, because it
-									   means the same thing either way. *@
+									@* One pass of light over the whole card, and the rotor
+									   turning on its thumb. Red while a porter writes into
+									   it, green while it opens: the same movement either
+									   way, because it means the same thing either way. *@
 									<div class="working">
 										<div class="sweep"></div>
-										<div class="sweep behind"></div>
 									</div>
+								}
+
+								@if ( JustArrived( project ) )
+								{
+									@* A single pass of the accent over a card that has just
+									   landed - made, or found and kept. It happens once. *@
+									<div class="arrival"></div>
 								}
 
 								<div class="thumb @(HasThumb( project ) ? "has-image" : "")">
@@ -137,6 +156,14 @@
 									else
 									{
 										<div class="letter">@Initial( project )</div>
+									}
+
+									@if ( IsPorting( project ) || project == Opening )
+									{
+										@* The mark's own three spokes, turning: the engine's
+										   rotor rather than a ring from anywhere. *@
+										<div class="wash"></div>
+										<div class="rotor"></div>
 									}
 								</div>
 
@@ -153,15 +180,16 @@
 										@if ( EngineVersions.GetProjectPin( project ) is { } pin )
 										{
 											<div class="dot">•</div>
-											<i>layers</i>
-											<div class="caption when">@pin</div>
+											<i class="@( PinPresent( pin ) ? "" : "warn" )">@( PinPresent( pin ) ? "layers" : "error_outline" )</i>
+											<div class="caption when @( PinPresent( pin ) ? "" : "warn" )"
+												tooltip="@PinHint( pin )">engine @pin</div>
 										}
 
 										@if ( project.Config?.CreatedWith is { } created )
 										{
 											<div class="dot">•</div>
 											<i>history</i>
-											<div class="caption when" tooltip="Created with this engine version">@created</div>
+											<div class="caption when" tooltip="Created with this engine version">made in @created</div>
 										}
 									</div>
 								</div>
@@ -172,22 +200,22 @@
 								@if ( !IsPorting( project ) )
 								{
 									<div class="actions">
-										<div class="square" tooltip="Remove from the list"
+										<div class="square secondary" tooltip="Remove from the list - the folder stays on disk"
 											onclick=@( ( PanelEvent e ) => Forget( e, project ) )>
 											<i>close</i>
 										</div>
 
-										<div class="square" tooltip="Copy path"
+										<div class="square secondary" tooltip="Copy path"
 											onclick=@( ( PanelEvent e ) => CopyPath( e, project ) )>
 											<i>content_copy</i>
 										</div>
 
-										<div class="square" tooltip="Show in folder"
+										<div class="square secondary" tooltip="Show in folder"
 											onclick=@( ( PanelEvent e ) => ShowInFolder( e, project ) )>
 											<i>folder</i>
 										</div>
 
-										<div class="square @(ChoosingFor == project.ConfigFilePath ? "on" : "")" tooltip="Engine version"
+										<div class="square secondary @(ChoosingFor == project.ConfigFilePath ? "on" : "")" tooltip="Engine version"
 											onclick=@( ( PanelEvent e ) => ChooseEngine( e, project ) )>
 											<i>layers</i>
 										</div>
@@ -205,17 +233,20 @@
 							{
 								<div class="channels engines">
 									<div class="channel @(EngineVersions.GetProjectPin( project ) is null ? "on" : "")"
+										tooltip="Open with this editor"
 										onclick=@( () => SetEngine( project, null ) )>this editor</div>
 
-									@foreach ( var installed in Choices )
+									@foreach ( var engine in Choices )
 									{
-										<div class="channel @(EngineVersions.GetProjectPin( project ) == installed.Version ? "on" : "")"
-											onclick=@( () => SetEngine( project, installed.Version ) )>@installed.Version</div>
+										<div class="channel @(EngineVersions.GetProjectPin( project ) == engine.Version ? "on" : "")"
+											tooltip="Open with engine @engine.Version"
+											onclick=@( () => SetEngine( project, engine.Version ) )>@engine.Version</div>
 									}
 
 									@if ( !Choices.Any() )
 									{
-										<div class="channel" onclick=@( () => Go( Part.Versions ) )>install one</div>
+										<div class="channel" tooltip="Install an engine version first"
+											onclick=@( () => Go( Part.Versions ) )>install one</div>
 									}
 								</div>
 							}
@@ -227,15 +258,24 @@
 					@{ index += group.Projects.Count; }
 				}
 
-				@if ( !Shown.Any() )
+				@{ var nearby = Nearby.ToList(); }
+
+				@* Only when there is nothing anywhere: a search that misses the list but finds
+				   something on the disk is not an empty screen, and saying it is contradicts
+				   the cards underneath it. *@
+				@if ( !Shown.Any() && nearby.Count == 0 )
 				{
 					<div class="empty">
+						@* The engine's name, at the weight of a watermark: the one
+						   place on the page where the word itself is the picture. *@
+						<div class="watermark">輪転</div>
+
 						<i>@( Searching ? "search_off" : "inbox" )</i>
 
 						<div class="caption">@( Searching ? "Nothing matches that" : "No projects yet" )</div>
 
 						<div class="hint">
-							@( Searching ? "Try a shorter word" : "Make one with Create New Project - anything already on this machine is found below" )
+							@( Searching ? "Try a shorter word" : "Create one here, or add a project that is already on this machine" )
 						</div>
 					</div>
 				}
@@ -245,7 +285,6 @@
 				   down. Read while the window comes up - see ProjectScan - so a
 				   project somebody already has is a card rather than a folder
 				   dialog to go and find it in. *@
-				@{ var nearby = Nearby.ToList(); }
 
 				@foreach ( var column in Columns )
 				{
@@ -267,6 +306,7 @@
 								@{ var entry = here[at]; }
 
 								<div class="card near @(entry.IsPort ? "port" : "")"
+									tooltip="@NearHint( entry )"
 									style="animation-delay: @Stagger( index + at )"
 									onclick=@( () => Take( entry ) )>
 
@@ -308,6 +348,28 @@
 					}
 				}
 			</div>
+
+			@* One answer for the projects page, in the place the engines put theirs - under the
+			   list, always the same height. A line that comes and goes with every copy would
+			   move every card under it; at rest this one counts what is above it instead. *@
+			<div class="status answer @(Notice is not null ? "saying" : "") @(NoticeBad ? "bad" : "")">
+				@if ( Notice is not null )
+				{
+					<i>@( NoticeBad ? "error_outline" : "check_circle" )</i>
+
+					<div class="caption" tooltip="@Notice">@Notice</div>
+
+					<div class="square" tooltip="Dismiss" onclick=@DismissNotice>
+						<i>close</i>
+					</div>
+				}
+
+				<div class="fill"></div>
+
+				@* The count stays while the answer does: saying what just happened should not take away
+				   how many projects are here. *@
+				<div class="count">@ProjectCount</div>
+			</div>
 		}
 
 		@* What kind of project. Tiles, because what is being chosen is a thing
@@ -320,8 +382,9 @@
 				@* One that is already on the machine, which is not a kind of new
 				   project - so it stands a little apart from them. *@
 				<div class="type existing"
+					tooltip="Find a project that is already on this machine"
 					style="animation-delay: @Stagger( tile++ )"
-					onclick=@AddFromFolder>
+					onclick=@( () => AddFromFolder() )>
 
 					<div class="glyph"><i>folder_open</i></div>
 
@@ -339,6 +402,7 @@
 				@foreach ( var template in Templates )
 				{
 					<div class="type"
+						tooltip="@TemplateHint( template )"
 						style="animation-delay: @Stagger( tile++ )"
 						onclick=@( () => Choose( template ) )>
 
@@ -370,7 +434,8 @@
 						<div class="legend">@SourceLabel</div>
 						<div class="hint">@SourceHint</div>
 
-						<div class="source @(HasSource ? "chosen" : "")" onclick=@ChooseSource>
+						<div class="source @(HasSource ? "chosen" : "")" tooltip="Choose the s&box project to convert from"
+							onclick=@ChooseSource>
 							<i>@( HasSource ? "description" : "folder_open" )</i>
 							<div class="value">@( HasSource ? Creating.PortSource : SourcePlaceholder )</div>
 						</div>
@@ -397,7 +462,7 @@
 					<div class="line">
 						<TextField @ref="LocationField" class="input" />
 
-						<div class="button ghost" onclick=@ChooseLocation>
+						<div class="button ghost" tooltip="Choose where the project goes" onclick=@ChooseLocation>
 							<i>folder_open</i>
 						</div>
 					</div>
@@ -406,12 +471,14 @@
 				<div class="field" style="animation-delay: @Stagger( row++ )">
 					<div class="legend">Other</div>
 
-					<div class="check @(Creating.GitIgnore ? "on" : "")" onclick=@ToggleGitIgnore>
+					<div class="check @(Creating.GitIgnore ? "on" : "")" tooltip="Write a .gitignore beside the project"
+						onclick=@ToggleGitIgnore>
 						<i>@( Creating.GitIgnore ? "check_box" : "check_box_outline_blank" )</i>
 						<div class="caption">Create .gitignore</div>
 					</div>
 
-					<div class="check @(Creating.MakeDefaultLocation ? "on" : "")" onclick=@ToggleDefaultLocation>
+					<div class="check @(Creating.MakeDefaultLocation ? "on" : "")" tooltip="Offer this folder next time"
+						onclick=@ToggleDefaultLocation>
 						<i>@( Creating.MakeDefaultLocation ? "check_box" : "check_box_outline_blank" )</i>
 						<div class="caption">Make this the default location</div>
 					</div>
@@ -471,49 +538,101 @@
 
 						<div class="text">
 							<div class="title">@row.Version</div>
-							<div class="about">@About( row )</div>
+							<div class="about" tooltip="@About( row )">@About( row )</div>
 						</div>
 
 						<div class="fill"></div>
 
 						@if ( row.Working )
 						{
-							<div class="state">@Percent( row.Progress )</div>
+							@if ( ConfirmingDiscard == row.Version )
+							{
+								<div class="state warn">Stop and delete what came?</div>
 
-							<div class="button plain" tooltip="Stop and keep what came, to carry on later" onclick=@PauseInstall>
-								<div class="caption">Pause</div>
-							</div>
+								<div class="button plain" onclick=@CancelDiscard>
+									<div class="caption">Keep</div>
+								</div>
 
-							<div class="button plain" tooltip="Stop and delete what came" onclick=@( () => CancelInstall( row ) )>
-								<div class="caption">Cancel</div>
-							</div>
+								<div class="button plain danger" tooltip="Delete the part of the download that came"
+									onclick=@( () => DiscardInstall( row ) )>
+									<div class="caption">Delete</div>
+								</div>
+							}
+							else
+							{
+								<div class="state">@Percent( row.Progress )</div>
+
+								<div class="button plain" tooltip="Stop and keep what came, to carry on later" onclick=@PauseInstall>
+									<div class="caption">Pause</div>
+								</div>
+
+								<div class="button plain" tooltip="Stop and delete what came" onclick=@( () => AskDiscard( row ) )>
+									<div class="caption">Cancel</div>
+								</div>
+							}
 						}
 						else if ( row.Paused )
 						{
-							<div class="state">@Percent( row.Progress )</div>
+							@if ( ConfirmingDiscard == row.Version )
+							{
+								<div class="state warn">Delete the part that came?</div>
 
-							<div class="button primary @(Versions.Busy ? "off" : "")" onclick=@( () => Install( row ) )>
-								<i>play_arrow</i>
-								<div class="caption">Resume</div>
-							</div>
+								<div class="button plain" onclick=@CancelDiscard>
+									<div class="caption">Keep</div>
+								</div>
 
-							<div class="button plain" tooltip="Delete what came" onclick=@( () => CancelInstall( row ) )>
-								<div class="caption">Cancel</div>
-							</div>
+								<div class="button plain danger" tooltip="Delete the part of the download that came"
+									onclick=@( () => DiscardInstall( row ) )>
+									<div class="caption">Delete</div>
+								</div>
+							}
+							else
+							{
+								<div class="state">@Percent( row.Progress )</div>
+
+								<div class="button primary @(Versions.Busy ? "off" : "")" onclick=@( () => Install( row ) )>
+									<i>play_arrow</i>
+									<div class="caption">Resume</div>
+								</div>
+
+								<div class="button plain" tooltip="Delete the part of the download that came" onclick=@( () => AskDiscard( row ) )>
+									<div class="caption">Discard</div>
+								</div>
+							}
 						}
 						else if ( row.Installed )
 						{
-							<div class="button plain" tooltip="Start this version's editor" onclick=@( () => OpenVersion( row ) )>
-								<div class="caption">Open</div>
-							</div>
+							@* Two presses rather than one: deleting a version is minutes of
+							   downloading and can leave a pinned project to fall back. The
+							   second press says what it costs before it is made. *@
+							@if ( ConfirmingRemove == row.Version )
+							{
+								<div class="state warn" tooltip="@RemoveNote">@RemoveNote</div>
 
-							<div class="button plain" onclick=@( () => Remove( row ) )>
-								<div class="caption">Remove</div>
-							</div>
+								<div class="button plain" onclick=@CancelRemove>
+									<div class="caption">Keep</div>
+								</div>
+
+								<div class="button plain danger" tooltip="Delete this version from the disk"
+									onclick=@( () => Remove( row ) )>
+									<div class="caption">Remove</div>
+								</div>
+							}
+							else
+							{
+								<div class="button plain" tooltip="Start this version's editor" onclick=@( () => OpenVersion( row ) )>
+									<div class="caption">Open</div>
+								</div>
+
+								<div class="button plain @(Versions.Busy ? "off" : "")" tooltip="Delete this version from the disk"
+									onclick=@( () => Remove( row ) )>
+									<div class="caption">Remove</div>
+								</div>
+							}
 						}
 						else if ( row.Available )
 						{
-							<div class="button primary" onclick=@( () => Install( row ) )>
+							<div class="button primary @(Versions.Busy ? "off" : "")" onclick=@( () => Install( row ) )>
 								<i>download</i>
 								<div class="caption">Install</div>
 							</div>
@@ -552,6 +671,15 @@
 
 @code
 {
+	//The window itself holds the keys that belong to the window: Ctrl+F, Ctrl+O, Escape. It is not a
+	//Tab stop, but when a control lets go of focus the keys still land somewhere that answers.
+	public LauncherPanel()
+	{
+		AcceptsFocus = true;
+		FocusOnPress = false;
+		TabIndex = -1;
+	}
+
 	//The mark, handed over rather than named in the stylesheet.
 	public Texture Mark { get; set; }
 
@@ -613,6 +741,24 @@
 	//The one being opened, until this launcher is gone.
 	private Project Opening { get; set; }
 
+	//The project that has just landed in the list, by its file, and how long ago. One pass of the accent, then it is a card like any other.
+	private string ArrivedPath { get; set; }
+
+	private RealTimeSince ArrivedAt;
+
+	//How long a card says it just got here. Long enough to be seen while the page settles, short enough not to be a state.
+	private const float ArriveFor = 1.8f;
+
+	private bool JustArrived( Project project ) => ArrivedPath is not null
+		&& ArrivedAt < ArriveFor
+		&& string.Equals( project?.ConfigFilePath, ArrivedPath, StringComparison.OrdinalIgnoreCase );
+
+	private void Arrive( string path )
+	{
+		ArrivedPath = path;
+		ArrivedAt = 0;
+	}
+
 	//The project a porter is filling in, by its file, or nothing. By path rather than by the project itself: refreshing the list reads addons.json
 	//again and hands back other objects for the same projects, so a reference kept across one is a reference to a project that is no longer in the list.
 	private string PortingPath { get; set; }
@@ -651,10 +797,89 @@
 	//What went wrong while writing it out, where anything did.
 	private string Failure { get; set; }
 
+	//The projects page's own answer line: what just happened, or what did not. What used to be silence
+	//here was indistinguishable from the launcher being broken.
+	private string Notice { get; set; }
+
+	//Whether that answer is a refusal rather than a confirmation: it changes the glyph and the tint, not the place.
+	private bool NoticeBad { get; set; }
+
+	//The version whose removal has been asked for once, and what removing it costs.
+	private string ConfirmingRemove { get; set; }
+
+	private string RemoveNote { get; set; }
+
+	//The stopped download whose bytes have been asked to be thrown away once, by its version.
+	private string ConfirmingDiscard { get; set; }
+
+	//The versions unpacked beside the launcher, read when the list is read rather than once per card.
+	private HashSet<string> installedVersions = new( StringComparer.OrdinalIgnoreCase );
+
+	//Moves when that set is read again, so a pin that has become missing is drawn again with it.
+	private int installedRevision;
+
+	private bool PinPresent( string version ) => installedVersions.Contains( version );
+
+	private void ReadInstalled()
+	{
+		installedVersions = EngineVersions.ListInstalled()
+			.Select( x => x.Version )
+			.ToHashSet( StringComparer.OrdinalIgnoreCase );
+
+		installedRevision++;
+	}
+
 	private bool Searching => !string.IsNullOrWhiteSpace( Filter );
 
 	//What opening the project picked is doing, on its card while it does it.
 	private static string OpeningStep => StartupLoadProject.Message ?? "opening";
+
+	//What just happened, said in the one place the projects page has for it. A good answer replaces a bad one
+	//rather than stacking: this is a footer line, not a log.
+	private void Notify( string message, bool bad = false )
+	{
+		Notice = string.IsNullOrWhiteSpace( message ) ? null : message;
+		NoticeBad = bad;
+	}
+
+	private void DismissNotice()
+	{
+		Notice = null;
+		NoticeBad = false;
+
+		StateHasChanged();
+	}
+
+	//How many projects the page is showing, and whether that is all of them or what a search matched.
+	private string ProjectCount
+	{
+		get
+		{
+			var count = Shown.Count();
+
+			//A search is answered by the cards found on the disk as well as the ones in the list,
+			//so counting only the list would say "0 matches" over a page of matches.
+			if ( Searching ) count += Nearby.Count();
+
+			if ( Searching ) return count == 1 ? "1 match" : $"{count} matches";
+			return count == 1 ? "1 project" : $"{count} projects";
+		}
+	}
+
+	private static string OpenHint( Project project ) => $"Open {project.Config?.Title ?? "this project"}";
+
+	private static string NearHint( ProjectScan.Found found ) => found.IsPort
+		? "Convert this s&box project"
+		: "Open this project and add it to the list";
+
+	private static string TemplateHint( ProjectTemplate template ) => template.IsPort
+		? "Convert an s&box project"
+		: $"Start from {template.Title}";
+
+	//What the pin on a card means: which engine it asks for, or that the one it asks for is not here.
+	private string PinHint( string version ) => PinPresent( version )
+		? $"Opens with engine {version}"
+		: $"Engine {version} isn't installed - this project opens with this editor instead";
 
 	//The words with an ampersand in them, out of the markup. Razor reads its content as markup, and an ampersand there is the
 	//start of something it has to decide about. This is not worth finding out the answer to on a name that appears four times.
@@ -695,7 +920,7 @@
 			var rest = shown.Where( x => !x.Pinned ).ToList();
 
 			if ( pinned.Count > 0 ) yield return new Group( "Pinned", "push_pin", pinned );
-			if ( rest.Count > 0 ) yield return new Group( "Local", "folder", rest );
+			if ( rest.Count > 0 ) yield return new Group( "Your projects", "folder", rest );
 		}
 	}
 
@@ -817,7 +1042,11 @@
 	{
 		var text = ( title ?? "?" ).Trim();
 
-		return text.Length > 0 ? text[..1].ToUpperInvariant() : "?";
+		//One text element, not one UTF-16 unit: an emoji or an accented letter would otherwise be
+		//cut in half and drawn as a replacement box.
+		return text.Length > 0
+			? System.Globalization.StringInfo.GetNextTextElement( text ).ToUpperInvariant()
+			: "?";
 	}
 
 	private static bool HasThumb( Project project ) => Thumb( project ) is not null;
@@ -863,10 +1092,16 @@
 
 		//Every time rather than only the first: the fields belong to a page, and a page is built again from nothing each time it is come back to.
 		Wire();
+		MakePressable();
 
 		if ( !firstTime ) return;
 
 		Reread();
+
+		//The window opens on a search box in front of a list of projects: start with the caret where
+		//somebody would type, so the first thing they do does not need a pointer.
+		if ( Section == Part.Projects && Showing == Page.Projects && Search.IsValid() )
+			Search.Focus();
 
 		//Off on a thread of its own, and on the screen as it finds things - see ProjectScan. Nothing waits for it: the window is up either way.
 		Scan.Start();
@@ -888,6 +1123,10 @@
 	private void Reread()
 	{
 		Projects.Refresh();
+
+		//The cards read a pin against what is unpacked here, and that can change without this list
+		//changing at all - a version installed or removed on the other page, or by another editor.
+		ReadInstalled();
 
 		Watch.Follow( Watched() );
 	}
@@ -927,6 +1166,35 @@
 		}
 	}
 
+	//The window's own controls are divs - a row, a card, a square - and a div knows nothing about Tab
+	//or Enter. Each one that answers the pointer is made a focus stop, so the keyboard can reach it,
+	//and Enter or Space is turned back into the press the pointer would have made.
+	private void MakePressable()
+	{
+		foreach ( var panel in Descendants )
+		{
+			if ( !IsPressable( panel ) ) continue;
+
+			//Nothing to reach: a button that cannot do anything yet, or a card the porter is still
+			//writing into. When it can, the next build puts it back in the Tab order.
+			if ( panel.HasClass( "off" ) || panel.HasClass( "porting" ) )
+			{
+				panel.AcceptsFocus = false;
+				continue;
+			}
+
+			panel.AcceptsFocus = true;
+
+			//A press of the pointer already does the thing; it should not also leave a ring behind it.
+			panel.FocusOnPress = false;
+		}
+	}
+
+	private static bool IsPressable( Panel panel ) =>
+		panel.HasClass( "nav" ) || panel.HasClass( "square" ) || panel.HasClass( "card" )
+		|| panel.HasClass( "channel" ) || panel.HasClass( "button" ) || panel.HasClass( "type" )
+		|| panel.HasClass( "check" ) || panel.HasClass( "source" ) || panel.HasClass( "link" );
+
 	//Pushes values into the page's fields; fields ignore writes while being typed in
 	private void Wire()
 	{
@@ -935,6 +1203,34 @@
 			Search.Icon = "search";
 			Search.Placeholder = "Search projects";
 			Search.ValueChanged = OnFilterChanged;
+
+			//Return opens the first thing the search is showing, which is the only keyboard way
+			//to open a project without tabbing through every card in the list.
+			Search.Submitted = _ => OpenTopMatch();
+
+			//The field takes every key once it has them, so the window's two shortcuts are taken
+			//here first. The caret starts in this field, which is where they are most likely pressed.
+			Search.ButtonTyped = e =>
+			{
+				if ( !e.Pressed ) return;
+
+				if ( e.Button == "o" && e.HasCtrl )
+				{
+					e.StopPropagation = true;
+					AddFromFolder( true );
+				}
+				else if ( e.Button == "f" && e.HasCtrl )
+				{
+					e.StopPropagation = true;
+					Search.SelectAll();
+				}
+				else if ( e.Button == "slash" && string.IsNullOrEmpty( Filter ) )
+				{
+					e.StopPropagation = true;
+					Search.SelectAll();
+				}
+			};
+
 			Search.Value = Filter;
 		}
 
@@ -966,6 +1262,70 @@
 	{
 		Filter = value ?? string.Empty;
 
+		StateHasChanged();
+	}
+
+	//The window's keys, when the keyboard is not inside a field. Fields stop their own events - see TextField -
+	//so what arrives here is a key pressed on a card, a square or the page itself.
+	public override void OnButtonTyped( ButtonEvent e )
+	{
+		if ( !e.Pressed )
+		{
+			base.OnButtonTyped( e );
+			return;
+		}
+
+		//Enter or Space on whatever the keyboard is pointing at presses it. This arrives here only by
+		//bubbling out of that control, which is why a field's own keys never reach it.
+		var pointed = InputFocus.Current ?? InputFocus.Next;
+
+		if ( e.Button is "enter" or "return" or "space" && pointed is not null && pointed != this && IsPressable( pointed ) )
+		{
+			pointed.CreateEvent( new MousePanelEvent( "onclick", pointed, "mouseleft" ) );
+			return;
+		}
+
+		//Out of the page that is not the list, rather than out of the window.
+		if ( e.Button == "escape" && Section == Part.Projects && Showing != Page.Projects )
+		{
+			Back();
+			return;
+		}
+
+		if ( Section == Part.Projects && Showing == Page.Projects )
+		{
+			if ( e.Button == "f" && e.HasCtrl ) { FocusSearch(); return; }
+			if ( e.Button == "o" && e.HasCtrl ) { AddFromFolder( true ); return; }
+			if ( e.Button == "slash" && !Searching ) { FocusSearch(); return; }
+		}
+
+		base.OnButtonTyped( e );
+	}
+
+	private void FocusSearch()
+	{
+		if ( !Search.IsValid() ) return;
+
+		Search.Focus();
+		Search.SelectAll();
+	}
+
+	//Return on the search: the first project it is showing, the list before what is only on the disk.
+	private void OpenTopMatch()
+	{
+		if ( Shown.FirstOrDefault() is { } project )
+		{
+			Open( project );
+			return;
+		}
+
+		if ( Nearby.FirstOrDefault() is { Path: { Length: > 0 } } found )
+		{
+			Take( found );
+			return;
+		}
+
+		Notify( Searching ? $"Nothing matches \"{Filter}\"." : "There is nothing to open yet.", true );
 		StateHasChanged();
 	}
 
@@ -1017,30 +1377,69 @@
 			StateHasChanged();
 		}
 
+		//The arrival is over: the card is a card again.
+		if ( ArrivedPath is not null && ArrivedAt >= ArriveFor )
+		{
+			ArrivedPath = null;
+			StateHasChanged();
+		}
+
 		//A port that has finished leaves a folder full of content behind it, so the list is read again:
 		//the card is holding a title and a picture from a project that was empty when it was written down.
-		if ( PortingPath is not null && PortFinished() )
+		if ( PortingPath is not null && PortFinished( out var failed ) )
 		{
+			var arrived = PortingPath;
+			var neverStarted = Porter is null;
+
 			PortingPath = null;
 			Porter = null;
 
 			Reread();
+			Arrive( arrived );
+
+			//A port that exits non-zero used to be treated as finished, leaving an empty project and a
+			//card that looked normal. It is minutes of somebody's work; say which way it went.
+			if ( neverStarted )
+				Notify( "The porter never started. Nothing was converted - open Logs for why.", true );
+			else if ( failed )
+				Notify( $"{ProjectName( arrived )} stopped before the port finished. Open Logs to see why.", true );
+			else
+				Notify( $"{ProjectName( arrived )} finished converting." );
+
 			StateHasChanged();
 		}
 	}
 
-	//Whether the porter is done, or there is no longer one to ask.
-	private bool PortFinished()
+	//What a project is called, by the file the launcher knows it by.
+	private string ProjectName( string path )
 	{
+		var project = Projects.GetAll().FirstOrDefault( x =>
+			string.Equals( x.ConfigFilePath, path, StringComparison.OrdinalIgnoreCase ) );
+
+		return project?.Config?.Title ?? "The project";
+	}
+
+	//Whether the porter is done, or there is no longer one to ask. A porter that exited with an error
+	//is done and failed; one that never started is done and failed in a way worth saying differently.
+	private bool PortFinished( out bool failed )
+	{
+		failed = false;
+
 		if ( Porter is null ) return PortStarted > PortWithoutAPorter;
 
 		try
 		{
-			return Porter.HasExited;
+			if ( !Porter.HasExited ) return false;
+
+			failed = Porter.ExitCode != 0;
+
+			return true;
 		}
 		catch ( Exception )
 		{
-			//Gone, or never really there. Either way there is nothing left to wait for.
+			//Gone, or never really there. Either way there is no result to trust.
+			failed = true;
+
 			return true;
 		}
 	}
@@ -1056,13 +1455,24 @@
 		//Folder deleted behind our back: refresh the list instead of starting an editor on nothing
 		if ( !System.IO.File.Exists( project.ConfigFilePath ) )
 		{
+			var title = project.Config?.Title ?? "That project";
+
 			Projects.Remove( project );
 			Projects.SaveList();
+
+			Notify( $"{title}'s folder is gone. Removed it from the list.", true );
 
 			TaskbarJumpList.Refresh();
 			StateHasChanged();
 			return;
 		}
+
+		//A pin nobody has installed is not the same as no pin: say so rather than fall back in a log file.
+		var pin = EngineVersions.GetProjectPin( project );
+		var exe = EngineVersions.ResolveExeForProject( project );
+
+		if ( pin is not null && exe is null )
+			Notify( $"Engine {pin} isn't installed. Opened {project.Config?.Title ?? "the project"} with this editor instead.", true );
 
 		Opening = project;
 
@@ -1074,11 +1484,23 @@
 		TaskbarJumpList.Refresh();
 
 		//Pinned to another engine version: that version's editor opens it, and this one - an empty window behind it - goes.
-		if ( EngineVersions.ResolveExeForProject( project ) is { } pinned
+		if ( exe is { } pinned
 			&& !string.Equals( pinned, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase ) )
 		{
-			LauncherLaunch.Start( project );
-			EditorUtility.Quit();
+			try
+			{
+				LauncherLaunch.Start( project );
+				EditorUtility.Quit();
+			}
+			catch ( Exception )
+			{
+				//The pin is there and the exe is not runnable. Staying open with the card put back is
+				//a launcher that can be told what happened; quitting is a window that vanished.
+				Opening = null;
+				Notify( $"Couldn't start engine {pin ?? "that version"}. Open Versions to check the install.", true );
+				StateHasChanged();
+			}
+
 			return;
 		}
 
@@ -1109,7 +1531,22 @@
 			? System.IO.Path.GetDirectoryName( path )
 			: null;
 
-		if ( !string.IsNullOrWhiteSpace( folder ) ) EditorUtility.OpenFolder( folder );
+		if ( string.IsNullOrWhiteSpace( folder ) )
+		{
+			Notify( "That project has no folder to show.", true );
+			StateHasChanged();
+			return;
+		}
+
+		//The folder can be gone between the card being drawn and the square being pressed.
+		if ( !System.IO.Directory.Exists( folder ) )
+		{
+			Notify( "That project's folder is gone.", true );
+			StateHasChanged();
+			return;
+		}
+
+		EditorUtility.OpenFolder( folder );
 	}
 
 	private void CopyPath( PanelEvent e, Project project )
@@ -1118,7 +1555,19 @@
 
 		if ( project is null ) return;
 
-		EditorUtility.Clipboard.Copy( project.ConfigFilePath ?? string.Empty );
+		var path = project.ConfigFilePath ?? string.Empty;
+
+		if ( string.IsNullOrWhiteSpace( path ) )
+		{
+			Notify( "That project has no path to copy.", true );
+			StateHasChanged();
+			return;
+		}
+
+		EditorUtility.Clipboard.Copy( path );
+
+		Notify( "Path copied." );
+		StateHasChanged();
 	}
 
 	//Out of the list. The folder is left exactly where it is - and the scan finds it again, so this is a card moving down the page rather than away.
@@ -1128,9 +1577,14 @@
 
 		if ( project is null || Opening is not null ) return;
 
+		var title = project.Config?.Title ?? "The project";
+
 		Projects.Remove( project );
 		Projects.SaveList();
 		Reread();
+
+		//The glyph reads as "delete"; the truth is the card moved, and the folder is still down the page.
+		Notify( $"{title} is out of the list. The folder is still on disk, under the projects found below." );
 
 		TaskbarJumpList.Refresh();
 		StateHasChanged();
@@ -1147,7 +1601,12 @@
 			return;
 		}
 
-		if ( Adopt( found ) is not { } project ) return;
+		if ( Adopt( found ) is not { } project )
+		{
+			Notify( "That project can't be read. It may be broken, or the folder may have moved.", true );
+			StateHasChanged();
+			return;
+		}
 
 		Open( project );
 	}
@@ -1158,7 +1617,15 @@
 	{
 		e.StopPropagation();
 
-		Adopt( found );
+		if ( Adopt( found ) is null )
+		{
+			Notify( "That project can't be read. It may be broken, or the folder may have moved.", true );
+			StateHasChanged();
+			return;
+		}
+
+		Arrive( found.Path );
+		Notify( $"{found.Title ?? "The project"} is in the list." );
 
 		StateHasChanged();
 	}
@@ -1290,8 +1757,7 @@
 			? LauncherPreferences.DefaultProjectLocation
 			: Creating.Location;
 
-		if ( !string.IsNullOrWhiteSpace( dialog.Directory ) && !System.IO.Directory.Exists( dialog.Directory ) )
-			System.IO.Directory.CreateDirectory( dialog.Directory );
+		if ( !EnsureFolder( dialog.Directory ) ) return;
 
 		dialog.SetFindDirectory();
 
@@ -1335,15 +1801,17 @@
 		catch ( Exception e )
 		{
 			//The folder could not be made, or could not be written to. Said on the page that asked for it, which is still in front of them.
-			Failure = e.Message;
+			Failure = CreateFailure( e );
 
 			StateHasChanged();
 			return;
 		}
 
-		Projects.TryAddFromFile( path );
+		var written = Projects.TryAddFromFile( path );
 		Projects.SaveList();
 		Reread();
+
+		Arrive( path );
 
 		TaskbarJumpList.Refresh();
 
@@ -1354,6 +1822,10 @@
 		Forward = false;
 		Moved = true;
 
+		//The folder is on the disk either way; what can fail is reading the file that was just written.
+		if ( written is null )
+			Notify( "The project folder was written, but its project file couldn't be read back. It should appear under the projects found below.", true );
+
 		StateHasChanged();
 
 		if ( source is null ) return;
@@ -1363,10 +1835,20 @@
 		Porter = LauncherLaunch.StartPort( source, System.IO.Path.GetDirectoryName( path ) );
 		PortStarted = 0;
 
+		//A porter that could not be started is not a port in progress: say so now rather than after the
+		//fifteen seconds that only exist for a process that started and then went quiet.
+		if ( Porter is null )
+		{
+			PortingPath = null;
+			Notify( "Couldn't start the porter. The project is in the list, but it is empty.", true );
+		}
+
 		StateHasChanged();
 	}
 
-	private void AddFromFolder()
+	//Whether to open what was picked, or only add it. Open project and Ctrl+O open it; the tiles
+	//page adds it to the list and shows the list, which is the page that asked.
+	private void AddFromFolder( bool open = false )
 	{
 		var dialog = new FileDialog( null )
 		{
@@ -1380,14 +1862,28 @@
 			dialog.Directory = LauncherPreferences.DefaultProjectLocation;
 		}
 
-		if ( !string.IsNullOrWhiteSpace( dialog.Directory ) && !System.IO.Directory.Exists( dialog.Directory ) )
-			System.IO.Directory.CreateDirectory( dialog.Directory );
+		if ( !EnsureFolder( dialog.Directory ) ) return;
 
 		dialog.SetNameFilter( Project.ExtensionSearch );
 
 		if ( !dialog.Execute() ) return;
 
-		Projects.TryAddFromFile( dialog.SelectedFile );
+		var before = Projects.GetAll().Count();
+		var project = Projects.TryAddFromFile( dialog.SelectedFile );
+
+		if ( project is null )
+		{
+			Notify( "That file isn't a Rinten project, or it can't be read.", true );
+
+			//The list is where the answer is shown, so a page that was not there comes to it.
+			Showing = Page.Projects;
+			Forward = false;
+			Moved = true;
+
+			StateHasChanged();
+			return;
+		}
+
 		Projects.SaveList();
 		Reread();
 
@@ -1397,6 +1893,21 @@
 		Showing = Page.Projects;
 		Forward = false;
 		Moved = true;
+
+		//Open, not just add, when it was picked through Open project: the button promised the project,
+		//not its card. Reading the list again may have handed back another object for the same file.
+		if ( open )
+		{
+			Open( Projects.GetAll().FirstOrDefault( x =>
+				string.Equals( x.ConfigFilePath, project.ConfigFilePath, StringComparison.OrdinalIgnoreCase ) )
+				?? project );
+
+			return;
+		}
+
+		Notify( Projects.GetAll().Count() > before
+			? $"{project.Config?.Title ?? "The project"} is in the list."
+			: $"{project.Config?.Title ?? "That project"} was already in the list." );
 
 		StateHasChanged();
 	}
@@ -1420,6 +1931,9 @@
 			Failure = null;
 
 			Showing = Page.Projects;
+
+			//Versions may have been installed or removed while the other page was up; the pins read against them.
+			ReadInstalled();
 		}
 
 		//The engines are the page further in, which is the side a page arrives from.
@@ -1434,17 +1948,173 @@
 
 	private void RefreshVersions() => _ = Versions.Refresh();
 
-	private void Install( LauncherVersionList.Row row ) => _ = Versions.Install( row );
+	private void Install( LauncherVersionList.Row row )
+	{
+		if ( Versions.Busy )
+		{
+			Versions.Report( "One install at a time - wait for the one already running." );
+			StateHasChanged();
+			return;
+		}
 
-	private void PauseInstall() => Versions.Pause();
+		ConfirmingDiscard = null;
 
-	private void CancelInstall( LauncherVersionList.Row row ) => Versions.Cancel( row );
+		_ = Versions.Install( row );
+	}
+
+	private void PauseInstall()
+	{
+		ConfirmingDiscard = null;
+
+		Versions.Pause();
+	}
+
+	//What has come down is thrown away only on a second press: it is bytes somebody waited for,
+	//and the row says so before they are gone rather than after.
+	private void AskDiscard( LauncherVersionList.Row row )
+	{
+		if ( row is null ) return;
+
+		ConfirmingDiscard = row.Version;
+
+		StateHasChanged();
+	}
+
+	private void CancelDiscard()
+	{
+		ConfirmingDiscard = null;
+
+		StateHasChanged();
+	}
+
+	private void DiscardInstall( LauncherVersionList.Row row )
+	{
+		if ( row is null ) return;
+
+		ConfirmingDiscard = null;
+
+		Versions.Cancel( row );
+
+		StateHasChanged();
+	}
+
+	//The first press asks; the second deletes. What it costs - the disk, and the projects pinned to
+	//it - is worked out once, when the question is put, rather than on every frame the row is drawn.
+	private void Remove( LauncherVersionList.Row row )
+	{
+		if ( row is null ) return;
+
+		if ( Versions.Busy )
+		{
+			Versions.Report( "One change at a time - wait for the one already running." );
+			StateHasChanged();
+			return;
+		}
+
+		if ( ConfirmingRemove != row.Version )
+		{
+			ConfirmingRemove = row.Version;
+			RemoveNote = RemoveDescription( row );
+
+			StateHasChanged();
+			return;
+		}
+
+		ConfirmingRemove = null;
+		RemoveNote = null;
+
+		_ = UninstallAsync( row );
+	}
+
+	private void CancelRemove()
+	{
+		ConfirmingRemove = null;
+		RemoveNote = null;
+
+		StateHasChanged();
+	}
+
+	private async Task UninstallAsync( LauncherVersionList.Row row )
+	{
+		await Versions.Uninstall( row );
+
+		//The window can be gone while the delete finishes, if the editor opened over it.
+		if ( !IsValid ) return;
+
+		//The cards on the other page read a pin against what is unpacked here.
+		ReadInstalled();
+
+		StateHasChanged();
+	}
+
+	//What removing a version costs, in the line the row has for saying what is about to happen.
+	private string RemoveDescription( LauncherVersionList.Row row )
+	{
+		var parts = new List<string>();
+		var size = EngineVersions.SizeOnDisk( row.Version );
+
+		if ( size > 0 ) parts.Add( EngineVersions.Bytes( size ) );
+
+		var used = Projects.GetAll().Count( x =>
+			string.Equals( EngineVersions.GetProjectPin( x ), row.Version, StringComparison.OrdinalIgnoreCase ) );
+
+		if ( used == 1 ) parts.Add( "1 project uses it" );
+		else if ( used > 1 ) parts.Add( $"{used} projects use it" );
+
+		return parts.Count == 0 ? "Delete this version?" : string.Join( " · ", parts );
+	}
+
+	//Somewhere for a file dialog to start: made if it is not there, and said out loud if it cannot be.
+	private bool EnsureFolder( string path )
+	{
+		if ( string.IsNullOrWhiteSpace( path ) || System.IO.Directory.Exists( path ) ) return true;
+
+		try
+		{
+			System.IO.Directory.CreateDirectory( path );
+			return true;
+		}
+		catch ( Exception )
+		{
+			Notify( "Couldn't make that folder. Check where it is and whether it can be written to.", true );
+			StateHasChanged();
+			return false;
+		}
+	}
+
+	//Why a project could not be written, in words that say what to try rather than what threw.
+	private static string CreateFailure( Exception e ) => e switch
+	{
+		UnauthorizedAccessException => "That folder can't be written to. Choose another one.",
+		System.IO.DirectoryNotFoundException => "That folder isn't there any more. Choose another one.",
+		System.IO.PathTooLongException => "That path is too long for this computer. Choose a shorter one.",
+		System.IO.IOException => "The folder couldn't be made. Check there is room on the disk.",
+		_ => e.Message
+	};
 
 	private void OpenVersion( LauncherVersionList.Row row )
 	{
 		var installed = EngineVersions.ListInstalled().FirstOrDefault( x => x.Version == row.Version );
 
-		if ( installed is not null ) LauncherLaunch.StartEditor( installed.Exe );
+		if ( installed is null )
+		{
+			Versions.Report( $"Engine {row.Version} isn't on the disk any more. Refresh the list." );
+			StateHasChanged();
+			return;
+		}
+
+		try
+		{
+			LauncherLaunch.StartEditor( installed.Exe );
+			Versions.Report( $"Started {row.Version}." );
+		}
+		catch ( Exception )
+		{
+			//A build whose files were removed or locked starts nowhere, and the press looked like it worked.
+			Versions.Report( $"Couldn't start {row.Version}. The build may be damaged - reinstall it." );
+		}
+
+		StateHasChanged();
 	}
 
 	//Opens or closes the engine picker under a card.
@@ -1463,15 +2133,18 @@
 	//Null is this editor; a version is opened by its own editor from then on.
 	private void SetEngine( Project project, string version )
 	{
-		EngineVersions.SetProjectPin( project, version );
+		if ( !EngineVersions.SetProjectPin( project, version ) )
+		{
+			Notify( "Couldn't save the engine choice - that project's folder can't be written to.", true );
+			StateHasChanged();
+			return;
+		}
 
 		ChoosingFor = null;
 		PinRevision++;
 
 		StateHasChanged();
 	}
-
-	private void Remove( LauncherVersionList.Row row ) => _ = Versions.Uninstall( row );
 
 	//A fraction as the stylesheet reads it - invariant, like the animation delays.
 	private static string Percent( float fraction ) =>
@@ -1483,7 +2156,7 @@
 	{
 		var parts = new List<string>();
 
-		if ( row.Published != default ) parts.Add( row.Published.LocalDateTime.ToString( "yyyy-MM-dd" ) );
+		if ( row.Published != default ) parts.Add( row.Published.LocalDateTime.ToString( "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture ) );
 		if ( !string.IsNullOrWhiteSpace( row.Notes ) ) parts.Add( row.Notes );
 
 		if ( row.Size > 0 ) parts.Add( $"{row.Size / ( 1024.0 * 1024.0 ):0} MB" );
@@ -1495,8 +2168,9 @@
 		Filter, Opening, OpeningStep, Shown.Count(),
 		//Combined rather than summed: the ticks of a few dates added up pass what a long holds, and a checked sum throws - on every build of the page.
 		Shown.Aggregate( 0, ( hash, x ) => HashCode.Combine( hash, x.LastOpened.Ticks, x.Pinned ) ),
-		Showing, Forward, HashCode.Combine( SetupHash, PortingPath, Section, Versions.Revision,
-			Scan.Revision, HashCode.Combine( ChoosingFor, PinRevision ) ) );
+		Showing, Forward, HashCode.Combine( SetupHash, PortingPath, ArrivedPath, Section, Versions.Revision,
+			Scan.Revision, HashCode.Combine( ChoosingFor, PinRevision, installedRevision, Notice, NoticeBad,
+				ConfirmingRemove, RemoveNote, ConfirmingDiscard ) ) );
 
 	//The project being made, as one number. Everything on that page is drawn from these, so a change to any of them is a page to build again.
 	private int SetupHash => Creating is null ? 0 : HashCode.Combine(

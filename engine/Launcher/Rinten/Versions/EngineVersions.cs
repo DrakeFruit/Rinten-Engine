@@ -188,6 +188,37 @@ internal static class EngineVersions
 			Directory.Delete( dir, true );
 	}
 
+	//How much room an installed version takes, for the question asked before deleting it. Nought
+	//where it cannot be read: a size is a courtesy, not a reason to fail the press that asked.
+	public static long SizeOnDisk( string version )
+	{
+		try
+		{
+			var dir = Path.Combine( Root, version );
+
+			if ( !Directory.Exists( dir ) ) return 0;
+
+			long total = 0;
+
+			foreach ( var file in Directory.EnumerateFiles( dir, "*", SearchOption.AllDirectories ) )
+			{
+				try { total += new FileInfo( file ).Length; }
+				catch ( Exception ) { /* one file nobody can stat is not the size of the folder */ }
+			}
+
+			return total;
+		}
+		catch ( Exception )
+		{
+			return 0;
+		}
+	}
+
+	//A number of bytes in the words somebody reads, for a folder or a partial download.
+	public static string Bytes( long bytes ) => bytes >= 1024L * 1024L * 1024L
+		? $"{bytes / ( 1024.0 * 1024.0 * 1024.0 ):0.0} GB"
+		: $"{Math.Max( 1.0, bytes / ( 1024.0 * 1024.0 ) ):0} MB";
+
 	//The version a project asks for, or null for the bundled engine.
 	public static string GetProjectPin( Project project )
 	{
@@ -207,20 +238,30 @@ internal static class EngineVersions
 		}
 	}
 
-	public static void SetProjectPin( Project project, string version )
+	public static bool SetProjectPin( Project project, string version )
 	{
 		var file = PinPath( project );
 
 		if ( file is null )
-			return;
+			return false;
 
-		if ( string.IsNullOrEmpty( version ) )
+		try
 		{
-			File.Delete( file );
-			return;
-		}
+			if ( string.IsNullOrEmpty( version ) )
+			{
+				File.Delete( file );
+				return true;
+			}
 
-		File.WriteAllText( file, version );
+			File.WriteAllText( file, version );
+			return true;
+		}
+		catch ( Exception )
+		{
+			//A read-only checkout is a place a pin cannot be written. The caller says so rather
+			//than the choice looking as if it took.
+			return false;
+		}
 	}
 
 	//The editor exe this project should launch with. Null means the bundled one - either nothing is pinned, or

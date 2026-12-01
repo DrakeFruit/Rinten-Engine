@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -52,6 +53,13 @@ internal sealed class LauncherVersionList
 	//Whether the server has been asked yet.
 	public bool Asked { get; private set; }
 
+	//Says something in the line under the list, for what the panel did rather than what the list holds.
+	public void Report( string message )
+	{
+		Status = message ?? "";
+		Changed();
+	}
+
 	//Moves on every change, so the panel has one number to hash instead of a list to walk.
 	public int Revision => revision;
 
@@ -97,7 +105,7 @@ internal sealed class LauncherVersionList
 			//An engine unpacked here is one that can be launched, whatever the server says.
 			AddOrphans( rows );
 
-			status = $"Couldn't read the releases: {e.Message}";
+			status = $"Couldn't read the releases: {Reason( e )}";
 		}
 
 		//The row being downloaded keeps its object, which the download reports into
@@ -129,6 +137,8 @@ internal sealed class LauncherVersionList
 
 		Changed();
 
+		string outcome = null;
+
 		try
 		{
 			using var api = Api();
@@ -137,7 +147,7 @@ internal sealed class LauncherVersionList
 
 			await EngineVersions.InstallAsync( api, row.Release, progress, stopping.Token );
 
-			Status = $"Installed {row.Version}";
+			outcome = $"Installed {row.Version}";
 		}
 		catch ( OperationCanceledException ) when ( stopping.IsCancellationRequested )
 		{
@@ -145,11 +155,13 @@ internal sealed class LauncherVersionList
 
 			row.Paused = !discarding;
 
-			Status = discarding ? $"Cancelled {row.Version}" : $"Paused {row.Version} - Resume carries on, even after a restart";
+			outcome = discarding
+				? $"Stopped and deleted the download of {row.Version}"
+				: $"Paused {row.Version} - Resume carries on, even after a restart";
 		}
 		catch ( Exception e )
 		{
-			Status = $"{row.Version} did not install: {e.Message}";
+			outcome = $"{row.Version} did not install: {Reason( e )}";
 		}
 		finally
 		{
@@ -164,6 +176,13 @@ internal sealed class LauncherVersionList
 		}
 
 		await Refresh();
+
+		//Refresh repaints the list and its own line; what just happened is what somebody needs to read.
+		if ( outcome is not null )
+		{
+			Status = outcome;
+			Changed();
+		}
 	}
 
 	//Stops the download and keeps what came, for Resume
@@ -186,12 +205,17 @@ internal sealed class LauncherVersionList
 
 		try
 		{
+			var came = EngineVersions.Downloaded( row.Version );
+
 			EngineVersions.DiscardDownload( row.Version );
-			Status = $"Cancelled {row.Version}";
+
+			Status = came > 0
+				? $"Deleted {EngineVersions.Bytes( came )} of the partial download of {row.Version}"
+				: $"Deleted the partial download of {row.Version}";
 		}
 		catch ( Exception e )
 		{
-			Status = $"Couldn't delete the download of {row.Version}: {e.Message}";
+			Status = $"Couldn't delete the download of {row.Version}: {Reason( e )}";
 		}
 
 		row.Paused = false;
@@ -207,15 +231,17 @@ internal sealed class LauncherVersionList
 		Busy = true;
 		Changed();
 
+		string outcome = null;
+
 		try
 		{
 			EngineVersions.Uninstall( row.Version );
 
-			Status = $"Removed {row.Version}";
+			outcome = $"Removed {row.Version}";
 		}
 		catch ( Exception e )
 		{
-			Status = $"Couldn't remove {row.Version}: {e.Message}";
+			outcome = $"Couldn't remove {row.Version}: {Reason( e )}";
 		}
 		finally
 		{
@@ -223,7 +249,26 @@ internal sealed class LauncherVersionList
 		}
 
 		await Refresh();
+
+		//The count line is not the answer to what was just pressed.
+		if ( outcome is not null )
+		{
+			Status = outcome;
+			Changed();
+		}
 	}
+
+	//A failure in words that name the problem and what can be done about it. An exception's own
+	//text is written for whoever wrote the code, and reads as the launcher having come apart.
+	private static string Reason( Exception e ) => e switch
+	{
+		System.Net.Http.HttpRequestException => "GitHub couldn't be reached - check the connection",
+		TaskCanceledException => "GitHub took too long to answer - try again",
+		UnauthorizedAccessException => "the folder can't be written to",
+		InvalidDataException => "the download is damaged - try again",
+		IOException => "the disk refused it - check there is room",
+		_ => e.Message
+	};
 
 	private static ReleaseApi Api() => new( LauncherPreferences.ReleasesRepository );
 

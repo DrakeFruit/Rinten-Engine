@@ -209,14 +209,14 @@ public class LauncherPanelTreeTests
 		Assert.IsNotNull( Showing( panel, "releases" ),
 			$"pressing the second tab did not bring up the engines\n{Describe( panel )}" );
 
-		Assert.IsNull( Showing( panel, "list" ),
+		Assert.IsNull( Showing( panel, "projects" ),
 			$"the projects are still on the screen under the engines\n{Describe( panel )}" );
 
 		//And back, which is the same press on the other one.
 		panel.Descendants.First( x => x.HasClass( "tab" ) ).CreateEvent( "onclick" );
 		Tick( root, panel );
 
-		Assert.IsNotNull( Showing( panel, "list" ),
+		Assert.IsNotNull( Showing( panel, "projects" ),
 			$"pressing the first tab did not bring the projects back\n{Describe( panel )}" );
 	}
 
@@ -310,6 +310,67 @@ public class LauncherPanelTreeTests
 
 		Assert.IsTrue( background != plain,
 			"the button people press to make a project looks like every other button" );
+	}
+
+	//The line under the list says either what happened or how many projects are above it, and it is
+	//one height whichever it is: an answer arriving must not shove every card down the page.
+	[TestMethod]
+	public void AnAnswerDoesNotMoveTheCards()
+	{
+		using var seeded = new AProjectInTheList();
+
+		var panel = Build( out var root );
+
+		var line = panel.Descendants.FirstOrDefault( x => x.HasClass( "status" ) && x.HasClass( "answer" ) );
+
+		Assert.IsNotNull( line, $"the projects page has no answer line\n{Describe( panel )}" );
+
+		var top = panel.Descendants.First( x => x.HasClass( "card" ) ).Box.Rect.Top;
+		var height = line.Box.Rect.Height;
+
+		Assert.IsTrue( height > 1, $"the answer line has no height: {line.Box.Rect}" );
+		Assert.IsFalse( line.HasClass( "saying" ), $"the answer line is already saying something\n{Describe( panel )}" );
+
+		var notify = panel.GetType().GetMethod( "Notify", BindingFlags.Instance | BindingFlags.NonPublic );
+
+		Assert.IsNotNull( notify, "the launcher has no way to say what happened" );
+
+		notify.Invoke( panel, [ "Path copied.", false ] );
+		Tick( root, panel );
+
+		var saying = panel.Descendants.FirstOrDefault( x => x.HasClass( "status" ) && x.HasClass( "saying" ) );
+
+		Assert.IsNotNull( saying, $"the answer did not arrive\n{Describe( panel )}" );
+
+		Assert.AreEqual( height, saying.Box.Rect.Height, 0.5f,
+			$"the answer line changed height: {height} to {saying.Box.Rect.Height}\n{Describe( panel )}" );
+
+		Assert.AreEqual( top, panel.Descendants.First( x => x.HasClass( "card" ) ).Box.Rect.Top, 0.5f,
+			$"an answer moved the cards down the page\n{Describe( panel )}" );
+	}
+
+	//Every control that answers the pointer is also a Tab stop - a launcher that can only be used with a
+	//mouse is a known defect, and this is the line that keeps it from coming back.
+	[TestMethod]
+	public void EveryControlCanBeReachedByTheKeyboard()
+	{
+		using var seeded = new AProjectInTheList();
+
+		var panel = Build( out _ );
+
+		var controls = panel.Descendants.Where( x =>
+			( x.HasClass( "nav" ) || x.HasClass( "square" ) || x.HasClass( "card" )
+			|| x.HasClass( "channel" ) || x.HasClass( "button" ) || x.HasClass( "type" )
+			|| x.HasClass( "check" ) || x.HasClass( "source" ) || x.HasClass( "link" ) )
+			&& !x.HasClass( "off" ) && !x.HasClass( "porting" ) ).ToList();
+
+		Assert.IsTrue( controls.Count > 0, $"the launcher has no controls at all\n{Describe( panel )}" );
+
+		foreach ( var control in controls )
+		{
+			Assert.IsTrue( control.AcceptsFocus,
+				$"{control.ElementName} [{control.Classes}] cannot be reached with Tab\n{Describe( panel )}" );
+		}
 	}
 
 	//The icons are elements with a name in them, in the family the icons are in.
