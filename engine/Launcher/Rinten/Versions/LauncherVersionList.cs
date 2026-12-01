@@ -17,6 +17,10 @@ internal sealed class LauncherVersionList
 
 		public string Notes { get; init; }
 
+		//Which channel the release was published on: "stable", "dev" for a pre-release, or
+		//"local" for an engine that is on the disk and not in the release list.
+		public string Channel { get; init; } = "stable";
+
 		public DateTimeOffset Published { get; init; }
 
 		//The download for this machine in bytes, or nought where there is none.
@@ -294,6 +298,7 @@ internal sealed class LauncherVersionList
 		{
 			Version = release.Version,
 			Notes = release.Notes,
+			Channel = release.Channel,
 			Published = release.PublishedAt,
 			Size = artifact is { Available: true } ? artifact.SizeBytes : 0,
 			Available = artifact is { Available: true },
@@ -317,6 +322,7 @@ internal sealed class LauncherVersionList
 			rows.Add( new Row
 			{
 				Version = installed.Version,
+				Channel = "local",
 				Notes = "Installed here, not released",
 				Installed = true,
 				Available = false,

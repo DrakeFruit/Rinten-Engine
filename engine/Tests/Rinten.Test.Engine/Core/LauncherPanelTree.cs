@@ -483,6 +483,29 @@ public class LauncherPanelTreeTests
 			$"the picker does not say which engine is current\n{Describe( panel )}" );
 	}
 
+	//The engines page is forty-nine releases wide and half of them are pre-releases: it opens filtered,
+	//and the filter is the same three chips the project picker uses rather than a second vocabulary.
+	[TestMethod]
+	public void TheEnginesPageOpensFiltered()
+	{
+		var panel = Build( out var root );
+
+		panel.Descendants.Where( x => x.HasClass( "tab" ) ).ToList()[1].CreateEvent( "onclick" );
+		Tick( root, panel );
+
+		var filters = panel.Descendants.FirstOrDefault( x => x.HasClass( "filters" ) );
+
+		Assert.IsNotNull( filters, $"the engines page has no way to narrow the list\n{Describe( panel )}" );
+
+		var chips = panel.Descendants.Where( x => x.HasClass( "channel" ) ).ToList();
+
+		Assert.IsTrue( chips.Count >= 3,
+			$"the filter offers {chips.Count} choices, not all, stable and dev\n{Describe( panel )}" );
+
+		Assert.IsTrue( chips.Any( x => x.HasClass( "on" ) ),
+			$"none of the filters is chosen, so the list says nothing about what it is showing\n{Describe( panel )}" );
+	}
+
 	//The icons are elements with a name in them, in the family the icons are in.
 	[TestMethod]
 	public void TheIconsAskForTheIconFont()

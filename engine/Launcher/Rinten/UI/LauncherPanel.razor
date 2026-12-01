@@ -549,9 +549,24 @@
 			<div class="releases page @Way">
 				@{ var line = 0; }
 
-				@foreach ( var row in Versions.Rows )
+				@* The releases are forty-nine times what anybody needs to see at once, and half of them are
+				   pre-releases. Stable is the default; the chips are the same ones the project picker uses. *@
+				<div class="filters">
+					<div class="engine-label">Show</div>
+
+					<div class="channel @(VersionChannel == "all" ? "on" : "")"
+						onclick=@( () => SetChannel( "all" ) )>All</div>
+
+					<div class="channel @(VersionChannel == "stable" ? "on" : "")" tooltip="Released builds"
+						onclick=@( () => SetChannel( "stable" ) )>Stable</div>
+
+					<div class="channel @(VersionChannel == "dev" ? "on" : "")" tooltip="Pre-releases"
+						onclick=@( () => SetChannel( "dev" ) )>Dev</div>
+				</div>
+
+				@foreach ( var row in VersionRows() )
 				{
-					<div class="release @(row.Installed ? "installed" : "") @(row.Working ? "working" : "") @(row.Paused ? "paused" : "")"
+					<div class="release @(row.Installed ? "installed" : "") @(row.Working ? "working" : "") @(row.Paused ? "paused" : "") @(row == CurrentVersion ? "current" : "")"
 						style="animation-delay: @Stagger( line++ )">
 
 						@if ( row.Working || row.Paused )
@@ -567,6 +582,15 @@
 							<div class="title">@row.Version</div>
 							<div class="about" tooltip="@About( row )">@About( row )</div>
 						</div>
+
+						@if ( row == CurrentVersion )
+						{
+							<div class="tag current" tooltip="The newest engine installed here">current</div>
+						}
+						else if ( row.Channel == "dev" )
+						{
+							<div class="tag dev" tooltip="A pre-release">dev</div>
+						}
 
 						<div class="fill"></div>
 
@@ -682,6 +706,20 @@
 							@( Versions.Loading
 								? "What it has for this machine, in a moment"
 								: "Whatever is already unpacked here would be in this list" )
+						</div>
+					</div>
+				}
+				else if ( !VersionRows().Any() )
+				{
+					<div class="empty">
+						<i>filter_alt_off</i>
+
+						<div class="caption">Nothing on @VersionChannel</div>
+
+						<div class="hint">Everything released is on another channel.</div>
+
+						<div class="button plain" onclick=@( () => SetChannel( "all" ) )>
+							<div class="caption">Show all</div>
 						</div>
 					</div>
 				}
@@ -810,6 +848,50 @@
 
 	//The engines, while the versions tab is the one being looked at.
 	private LauncherVersionList Versions { get; } = new();
+
+	//Which releases the versions page is showing. Stable is the default, but a repository that has
+	//only ever published pre-releases would open on an empty page, so that falls back to all.
+	private string Channel { get; set; } = "stable";
+
+	private string VersionChannel =>
+		Channel != "stable" ? Channel
+		: Versions.Rows.Any( x => x.Installed || x.Channel == "stable" ) ? "stable"
+		: "all";
+
+	//The row the list starts with: the newest engine unpacked here, marked current, because it is
+	//the one somebody is most likely to open and the one they last chose to keep.
+	private LauncherVersionList.Row CurrentVersion =>
+		Versions.Rows.Where( x => x.Installed )
+			.OrderByDescending( x => x.Published )
+			.ThenByDescending( x => x.Version, StringComparer.OrdinalIgnoreCase )
+			.FirstOrDefault();
+
+	//The rows the page shows: current first, then whichever channel is being read.
+	private IEnumerable<LauncherVersionList.Row> VersionRows()
+	{
+		var rows = Versions.Rows.ToList();
+		var current = CurrentVersion;
+
+		if ( current is not null )
+		{
+			rows.Remove( current );
+			rows.Insert( 0, current );
+		}
+
+		var channel = VersionChannel;
+
+		if ( channel == "all" ) return rows;
+
+		//An engine unpacked here is a build somebody has, whatever channel it came from.
+		return rows.Where( x => x.Installed || x.Channel == channel );
+	}
+
+	//A filter press: the same three words the project picker uses, doing the same job in the same place.
+	private void SetChannel( string channel )
+	{
+		Channel = channel;
+		StateHasChanged();
+	}
 
 	//Whether the page being shown was gone into or come back out of, which is which side it arrives from.
 	private bool Forward { get; set; } = true;
@@ -2230,7 +2312,7 @@
 		Shown.Aggregate( 0, ( hash, x ) => HashCode.Combine( hash, x.LastOpened.Ticks, x.Pinned ) ),
 		Showing, Forward, HashCode.Combine( SetupHash, PortingPath, ArrivedPath, Section, Versions.Revision,
 			Scan.Revision, HashCode.Combine( ChoosingFor, PinRevision, installedRevision, Notice, NoticeBad,
-				ConfirmingRemove, RemoveNote, ConfirmingDiscard ) ) );
+				HashCode.Combine( ConfirmingRemove, RemoveNote, ConfirmingDiscard, Channel ) ) ) );
 
 	//The project being made, as one number. Everything on that page is drawn from these, so a change to any of them is a page to build again.
 	private int SetupHash => Creating is null ? 0 : HashCode.Combine(

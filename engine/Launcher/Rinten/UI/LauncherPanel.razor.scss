@@ -1449,6 +1449,40 @@ LauncherPanel
 		gap: 5px;
 	}
 
+	//What the list is showing, above it and outside the scroller's rhythm: the same chips the project
+	//picker offers, because it is the same question - which of these do I want to look at.
+	.filters
+	{
+		flex-direction: row;
+		align-items: center;
+		flex-shrink: 0;
+
+		gap: 2px;
+		padding: 0px 2px 2px 0px;
+	}
+
+	//The two small words a release can carry: the one unpacked here, and one the server still calls a
+	//pre-release - which is the difference between a build to keep and a build to try.
+	.release .tag
+	{
+		height: 18px;
+		padding: 0px 6px;
+
+		font-size: $type-micro;
+		font-weight: 500;
+		letter-spacing: $tracking;
+		color: $ink-faint;
+
+		background-color: $chip;
+	}
+
+	.release .tag.current
+	{
+		color: $ink;
+
+		background-color: $chip-on;
+	}
+
 	.release
 	{
 		flex-direction: row;
