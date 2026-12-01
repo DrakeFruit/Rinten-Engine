@@ -162,6 +162,10 @@ public class TextField : Panel, IWantsRawKeys, ITextCaretHost
 
 		if ( e.StopPropagation ) return;
 
+		//Tab is not typed into a field - it leaves, so the window's own focus move can happen. The field
+		//takes every other key, which is why the one that gets you out has to be let go here.
+		if ( e.Pressed && e.Button == "tab" ) return;
+
 		//Whatever a field is typed into is the field's, not the window's: the editor's shortcuts do not fire while somebody is writing in one.
 		e.StopPropagation = true;
 

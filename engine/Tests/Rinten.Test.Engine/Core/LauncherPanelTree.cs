@@ -74,6 +74,8 @@ public class LauncherPanelTreeTests
 			list.SaveList();
 		}
 
+		public string Folder => folders[0];
+
 		public void Dispose()
 		{
 			if ( before is null ) EngineFileSystem.Config.DeleteFile( "/addons.json" );
@@ -523,7 +525,7 @@ public class LauncherPanelTreeTests
 		Assert.IsNull( panel.Descendants.FirstOrDefault( x => x.HasClass( "card-menu" ) ),
 			$"a card's menu is open before anybody asked for it\n{Describe( panel )}" );
 
-		var more = squares.FirstOrDefault( x => x.HasClass( "secondary" ) );
+		var more = squares.FirstOrDefault();
 
 		Assert.IsNotNull( more, $"the card has no way to reach its other actions\n{Describe( panel )}" );
 
@@ -582,6 +584,68 @@ public class LauncherPanelTreeTests
 
 		Assert.AreEqual( 0, shared.Count,
 			$"controls share a Tab number:\n{string.Join( "\n", shared )}\n{Describe( panel )}" );
+	}
+
+	//Tab is the launcher's advertised way through the list, and the field it focuses at launch used to
+	//eat it: the caret sat in the search and Tab did nothing. Ctrl+N was swallowed the same way.
+	[TestMethod]
+	public void TabAndCtrlNWorkFromTheSearchField()
+	{
+		var panel = Build( out var root );
+
+		var search = panel.Descendants.First( x => x.HasClass( "search" ) );
+
+		search.Focus();
+		Tick( root, panel );
+
+		//Tab must reach the window, which is what moves focus; a letter must stay in the field.
+		var tab = new ButtonEvent( ButtonCode.KEY_TAB, true, KeyboardModifiers.None );
+		search.OnButtonTyped( tab );
+
+		Assert.IsFalse( tab.StopPropagation,
+			$"the search field swallowed Tab, so the list cannot be reached from where the launcher starts\n{Describe( panel )}" );
+
+		var letter = new ButtonEvent( ButtonCode.KEY_A, true, KeyboardModifiers.None );
+		search.OnButtonTyped( letter );
+
+		Assert.IsTrue( letter.StopPropagation,
+			$"the search field let a letter through to the window's shortcuts\n{Describe( panel )}" );
+
+		search.OnButtonTyped( new ButtonEvent( ButtonCode.KEY_N, true, KeyboardModifiers.Ctrl ) );
+		Tick( root, panel );
+
+		Assert.AreEqual( "Types", PageOf( panel ),
+			$"Ctrl+N was swallowed by the search field\n{Describe( panel )}" );
+	}
+
+	//A project pinned to an engine that is not installed must not open with another one quietly: the
+	//question is asked while the launcher is still on screen to ask it.
+	[TestMethod]
+	public void AMissingPinAsksBeforeOpening()
+	{
+		using var seeded = new AProjectInTheList();
+
+		File.WriteAllText( Path.Combine( seeded.Folder, ".rinten-engine" ), "0.0.0-not-installed" );
+
+		var panel = Build( out var root );
+
+		var card = panel.Descendants.First( x => x.HasClass( "card" ) );
+
+		card.CreateEvent( "onclick" );
+		Tick( root, panel );
+
+		var anyway = panel.Descendants.FirstOrDefault( x =>
+			x.HasClass( "button" ) && x.HasClass( "danger" ) && !x.IsDeleting && x.IsVisible );
+
+		Assert.IsNotNull( anyway,
+			$"the launcher opened a project pinned to a missing engine without asking\n{Describe( panel )}" );
+
+		anyway.CreateEvent( "onclick" );
+		Tick( root, panel );
+
+		Assert.IsNull( panel.Descendants.FirstOrDefault( x =>
+				x.HasClass( "button" ) && x.HasClass( "danger" ) && !x.IsDeleting && x.IsVisible ),
+			$"the question stayed after it was answered\n{Describe( panel )}" );
 	}
 
 	//The icons are elements with a name in them, in the family the icons are in.

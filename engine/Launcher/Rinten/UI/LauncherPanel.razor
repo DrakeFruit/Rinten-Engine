@@ -232,7 +232,7 @@
 								@if ( !IsPorting( project ) )
 								{
 									<div class="actions">
-										<div class="square secondary @(MenuFor == project.ConfigFilePath ? "on" : "")"
+										<div class="square @(MenuFor == project.ConfigFilePath ? "on" : "")"
 											tooltip="Copy the path, show the folder, remove from the list"
 											TabIndex="@CardTab( index, at, 1 )"
 											onclick=@( ( PanelEvent e ) => ToggleMenu( e, project ) )>
@@ -324,6 +324,16 @@
 						<div class="hint">
 							@( Searching ? "Try a shorter word" : "Make one here, or open one from anywhere on this machine." )
 						</div>
+
+						@if ( !Searching )
+						{
+							@* The sentence used to point at a row 300px away; the first time there is
+							   nothing to open, the thing it names is a button in the same block. *@
+							<div class="button primary" onclick=@StartCreate>
+								<i>add_box</i>
+								<div class="caption">Make a project</div>
+							</div>
+						}
 					</div>
 				}
 
@@ -407,6 +417,18 @@
 					<i>@( NoticeBad ? "error_outline" : "check_circle" )</i>
 
 					<div class="caption" tooltip="@Notice">@Notice</div>
+
+					@if ( MissingPinProject is not null )
+					{
+						<div class="button plain danger" tooltip="Open it with the engine this launcher ships"
+							onclick=@OpenAnyway>
+							<div class="caption">Open anyway</div>
+						</div>
+
+						<div class="button plain" onclick=@CancelMissingPin>
+							<div class="caption">Keep it closed</div>
+						</div>
+					}
 
 					<div class="square" tooltip="Dismiss" onclick=@DismissNotice>
 						<i>close</i>
@@ -751,8 +773,6 @@
 		}
 	</div>
 
-	@* Darkens the window toward the bottom; clicks pass through *@
-	<div class="shade"></div>
 	</div>
 </root>
 
@@ -814,6 +834,9 @@
 
 	//Which card has its menu open under it: the verbs that used to be squares of their own.
 	private string MenuFor { get; set; }
+
+	//A project pinned to an engine that is not installed, waiting to be told whether to open anyway.
+	private Project MissingPinProject { get; set; }
 
 	//What the picker offers, read from the disk when it opens.
 	private List<EngineVersions.Installed> Choices { get; set; } = [];
@@ -987,6 +1010,7 @@
 	{
 		Notice = null;
 		NoticeBad = false;
+		MissingPinProject = null;
 
 		StateHasChanged();
 	}
@@ -1193,8 +1217,6 @@
 			: "?";
 	}
 
-	private static bool HasThumb( Project project ) => Thumb( project ) is not null;
-
 	private static Texture Thumb( Project project ) => ProjectThumbs.Get( project );
 
 	//When it was last opened, as somebody would say it.
@@ -1336,8 +1358,9 @@
 
 			panel.AcceptsFocus = true;
 
-			//A press of the pointer already does the thing; it should not also leave a ring behind it.
-			panel.FocusOnPress = false;
+			//A press of the pointer already does the thing, so it should not also leave a ring behind it -
+			//except on a card, where taking the keyboard is what lets an arrow move from the card just clicked.
+			panel.FocusOnPress = panel.HasClass( "card" );
 		}
 	}
 
@@ -1397,6 +1420,11 @@
 				{
 					e.StopPropagation = true;
 					Search.SelectAll();
+				}
+				else if ( e.Button == "n" && e.HasCtrl )
+				{
+					e.StopPropagation = true;
+					StartCreate();
 				}
 				else if ( e.Button == "slash" && string.IsNullOrEmpty( Filter ) )
 				{
@@ -1462,11 +1490,22 @@
 			return;
 		}
 
+		//Escape closes what is open before it leaves where it is: a menu, then the engine picker, then the page.
+		if ( e.Button == "escape" && ( MenuFor is not null || ChoosingFor is not null ) )
+		{
+			MenuFor = null;
+			ChoosingFor = null;
+			Choices = [];
+
+			StateHasChanged();
+			return;
+		}
+
 		//Arrows walk the cards the way the list reads, because Tab is a long way round a grid.
 		if ( e.Button is "left" or "right" or "up" or "down"
 			&& InputFocus.Current is { } focused && focused.HasClass( "card" ) )
 		{
-			MoveCardFocus( e.Button is "left" or "up" );
+			MoveCardFocus( e.Button );
 			return;
 		}
 
@@ -1503,9 +1542,9 @@
 		base.OnButtonTyped( e );
 	}
 
-	//The next card in the list, in the order the cards are numbered: right and down go on, left and
-	//up come back, and the ends wrap rather than stopping.
-	private void MoveCardFocus( bool backwards )
+	//The card in that direction, by where it is rather than by its place in the list: left and right
+	//stay in the row and stop at its ends, up and down go to the nearest card in the row above or below.
+	private void MoveCardFocus( string direction )
 	{
 		var cards = Descendants
 			.Where( x => x.HasClass( "card" ) && x.AcceptsFocus )
@@ -1515,9 +1554,48 @@
 		if ( cards.Count == 0 ) return;
 
 		var at = cards.FindIndex( x => x == InputFocus.Current );
-		var next = at < 0 ? 0 : ( at + ( backwards ? -1 : 1 ) + cards.Count ) % cards.Count;
 
-		cards[next].Focus();
+		if ( at < 0 )
+		{
+			cards[0].Focus();
+			return;
+		}
+
+		var here = cards[at].Box.Rect;
+		Panel target = null;
+
+		if ( direction is "left" or "right" )
+		{
+			var row = cards
+				.Where( x => Math.Abs( x.Box.Rect.Top - here.Top ) < 4f )
+				.OrderBy( x => x.Box.Rect.Left )
+				.ToList();
+
+			var index = row.FindIndex( x => x == cards[at] );
+			var next = index + ( direction == "left" ? -1 : 1 );
+
+			if ( index >= 0 && next >= 0 && next < row.Count ) target = row[next];
+		}
+		else
+		{
+			var away = direction == "up" ? here.Top - 4f : here.Top + 4f;
+
+			var candidates = cards
+				.Where( x => direction == "up" ? x.Box.Rect.Top < away : x.Box.Rect.Top > away )
+				.ToList();
+
+			if ( candidates.Count > 0 )
+			{
+				var edge = direction == "up" ? candidates.Max( x => x.Box.Rect.Top ) : candidates.Min( x => x.Box.Rect.Top );
+
+				target = candidates
+					.Where( x => Math.Abs( x.Box.Rect.Top - edge ) < 4f )
+					.OrderBy( x => Math.Abs( x.Box.Rect.Left - here.Left ) )
+					.FirstOrDefault();
+			}
+		}
+
+		target?.Focus();
 	}
 
 	private void FocusSearch()
@@ -1670,7 +1748,7 @@
 		}
 	}
 
-	private void Open( Project project )
+	private void Open( Project project, bool anyway = false )
 	{
 		if ( project is null || Opening is not null ) return;
 
@@ -1697,9 +1775,19 @@
 		var pin = EngineVersions.GetProjectPin( project );
 		var exe = EngineVersions.ResolveExeForProject( project );
 
-		if ( pin is not null && exe is null )
-			Notify( $"Engine {pin} isn't installed. Opened {project.Config?.Title ?? "the project"} with this editor instead.", true );
+		//A pin nobody has installed is not a quiet fallback: opening the project in a different build
+		//can re-save it under that build. Ask, and keep the window until the question is answered.
+		if ( pin is not null && exe is null && !anyway )
+		{
+			MissingPinProject = project;
 
+			Notify( $"Engine {pin} isn't installed - open {project.Config?.Title ?? "this project"} with this editor instead?", true );
+
+			StateHasChanged();
+			return;
+		}
+
+		MissingPinProject = null;
 		Opening = project;
 
 		StateHasChanged();
@@ -1813,7 +1901,7 @@
 		Reread();
 
 		//The glyph reads as "delete"; the truth is the card moved, and the folder is still down the page.
-		Notify( $"{title} is out of the list. The folder is still on disk, under the projects found below." );
+		Notify( $"{title} is out of the list. The folder is still on disk - Open project brings it back." );
 
 		TaskbarJumpList.Refresh();
 		StateHasChanged();
@@ -2161,6 +2249,10 @@
 
 		Section = part;
 
+		MenuFor = null;
+		ChoosingFor = null;
+		Choices = [];
+
 		if ( part == Part.Projects )
 		{
 			Creating = null;
@@ -2373,6 +2465,21 @@
 		Choices = ChoosingFor is null ? [] : EngineVersions.ListInstalled();
 
 		StateHasChanged();
+	}
+
+	//Yes to the engine that is not here: the project opens with the editor that is.
+	private void OpenAnyway()
+	{
+		if ( MissingPinProject is not { } project ) return;
+
+		Open( project, true );
+	}
+
+	private void CancelMissingPin()
+	{
+		MissingPinProject = null;
+
+		DismissNotice();
 	}
 
 	//Folds the card's lesser verbs out under it, and away again.
