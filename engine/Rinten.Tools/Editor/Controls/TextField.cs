@@ -85,6 +85,11 @@ public class TextField : Panel, IWantsRawKeys, ITextCaretHost
 	/// <summary>Called when return is pressed.</summary>
 	public Action<string> Submitted { get; set; }
 
+	//Asked before Escape empties the field. A page with somewhere to go back to gives the field a
+	//handler that only drops the caret, so one Escape does not throw away what was typed and the
+	//next one reaches the page and goes back.
+	public Action Cancelled { get; set; }
+
 	/// <summary>Handed every key before the field itself takes it, for whoever owns the field.</summary>
 	public Action<ButtonEvent> ButtonTyped { get; set; }
 
@@ -198,6 +203,15 @@ public class TextField : Panel, IWantsRawKeys, ITextCaretHost
 				return;
 
 			case "escape":
+				//A page that can be left takes the key first, and only drops the caret here: the text
+				//stays, and the next Escape is the page's. Otherwise escape in a field is how you
+				//stop using the field.
+				if ( Cancelled is not null )
+				{
+					Cancelled();
+					return;
+				}
+
 				//Out of the field rather than out of the window: escape in a search box is how you stop searching.
 				if ( !string.IsNullOrEmpty( label.Text ) )
 				{

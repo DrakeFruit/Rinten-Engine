@@ -1,7 +1,9 @@
 ﻿using Editor;
+using NativeEngine;
 using Rinten;
 using Rinten.UI;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -42,27 +44,32 @@ public class LauncherPanelTreeTests
 	//that has never opened anything has none - so the test that asks what a project looks like puts one there itself, and puts back what it found.
 	private sealed class AProjectInTheList : IDisposable
 	{
-		private readonly string folder;
+		private readonly List<string> folders = new();
 		private readonly string before;
 
-		public AProjectInTheList()
+		public AProjectInTheList( int count = 1 )
 		{
-			folder = Path.Combine( Path.GetTempPath(), $"rinten-launcher-{Guid.NewGuid():N}" );
-
-			Directory.CreateDirectory( folder );
-
-			var file = Path.Combine( folder, $"test_project{Project.Extension}" );
-
-			File.WriteAllText( file,
-				"""{ "Title": "Test Project", "Type": "game", "Org": "local", "Ident": "test_project", "Schema": 1 }""" );
-
 			before = EngineFileSystem.Config.FileExists( "/addons.json" )
 				? EngineFileSystem.Config.ReadAllText( "/addons.json" )
 				: null;
 
 			var list = new ProjectList();
 
-			Assert.IsNotNull( list.TryAddFromFile( file ), $"the test's own project does not load: {file}" );
+			for ( var i = 0; i < count; i++ )
+			{
+				var folder = Path.Combine( Path.GetTempPath(), $"rinten-launcher-{Guid.NewGuid():N}" );
+
+				Directory.CreateDirectory( folder );
+
+				var file = Path.Combine( folder, $"test_project{i}{Project.Extension}" );
+
+				File.WriteAllText( file,
+					$"{{ \"Title\": \"Test Project {i}\", \"Type\": \"game\", \"Org\": \"local\", \"Ident\": \"test_project{i}\", \"Schema\": 1 }}" );
+
+				Assert.IsNotNull( list.TryAddFromFile( file ), $"the test's own project does not load: {file}" );
+
+				folders.Add( folder );
+			}
 
 			list.SaveList();
 		}
@@ -72,7 +79,10 @@ public class LauncherPanelTreeTests
 			if ( before is null ) EngineFileSystem.Config.DeleteFile( "/addons.json" );
 			else EngineFileSystem.Config.WriteAllText( "/addons.json", before );
 
-			try { Directory.Delete( folder, true ); } catch ( IOException ) { }
+			foreach ( var folder in folders )
+			{
+				try { Directory.Delete( folder, true ); } catch ( IOException ) { }
+			}
 		}
 	}
 
@@ -152,7 +162,7 @@ public class LauncherPanelTreeTests
 
 	//A panel with that class that is not on its way out - a page left behind is deleted next frame.
 	private static Panel Showing( Panel panel, string cls ) =>
-		panel.Descendants.FirstOrDefault( x => x.HasClass( cls ) && !x.IsDeleting );
+		panel.Descendants.FirstOrDefault( x => x.HasClass( cls ) && !x.IsDeleting && x.IsVisible );
 
 	//The tree, as somebody looking at a broken window would want it.
 	private static string Describe( Panel panel, int depth = 0 )
@@ -371,6 +381,80 @@ public class LauncherPanelTreeTests
 			Assert.IsTrue( control.AcceptsFocus,
 				$"{control.ElementName} [{control.Classes}] cannot be reached with Tab\n{Describe( panel )}" );
 		}
+	}
+
+	//The Tab order is the order the eye reads: across a row before down to the next one. The list is drawn in
+	//two columns, so the tree holds the cards down the left and then down the right; the numbers have to put
+	//them back in reading order or Tab walks down a column and comes back up the next.
+	[TestMethod]
+	public void TabFollowsTheCardsAcrossTheRow()
+	{
+		using var seeded = new AProjectInTheList( 4 );
+
+		var panel = Build( out _ );
+
+		var cards = panel.Descendants.Where( x => x.HasClass( "card" ) && !x.HasClass( "near" ) ).ToList();
+
+		Assert.IsTrue( cards.Count >= 4,
+			$"the list has {cards.Count} cards, not the four it was given\n{Describe( panel )}" );
+
+		//Left to right within a row, and only then down: the order somebody reading the grid would point at.
+		var byEye = cards
+			.OrderBy( x => Math.Round( x.Box.Rect.Top / 4f ) )
+			.ThenBy( x => x.Box.Rect.Left )
+			.ToList();
+
+		var byTab = cards.OrderBy( x => x.TabIndex ).ToList();
+
+		CollectionAssert.AreEqual( byEye, byTab,
+			$"Tab does not follow the row\n{Describe( panel )}" );
+	}
+
+	//Which page the launcher is showing, read from the panel itself rather than guessed from what is drawn:
+	//a page left behind can still be in the tree for a frame while it slides out.
+	private static string PageOf( Panel panel )
+	{
+		var property = panel.GetType().GetProperty( "Showing", BindingFlags.Instance | BindingFlags.NonPublic );
+
+		return property?.GetValue( panel )?.ToString() ?? "?";
+	}
+
+	//Escape in the new-project form drops the caret before it leaves the page: the first press must not erase
+	//what was typed, and the second one still goes back.
+	[TestMethod]
+	public void EscapeLeavesTheFormWithoutErasingIt()
+	{
+		var panel = Build( out var root );
+
+		OpenSetup( root, panel );
+
+		var field = panel.Descendants.FirstOrDefault( x => x.HasClass( "input" ) ) as TextField;
+
+		Assert.IsNotNull( field, $"the form has no field to type in\n{Describe( panel )}" );
+
+		field.Focus();
+		Tick( root, panel );
+
+		var before = field.Value;
+
+		Assert.IsFalse( string.IsNullOrEmpty( before ),
+			$"the form's first field starts empty, so there is nothing to lose\n{Describe( panel )}" );
+
+		field.OnButtonTyped( new ButtonEvent( ButtonCode.KEY_ESCAPE, true, KeyboardModifiers.None ) );
+		Tick( root, panel );
+
+		Assert.AreEqual( before, field.Value,
+			$"escape erased the field instead of leaving it\n{Describe( panel )}" );
+
+		//Still on the form: leaving is the second press, not the first.
+		Assert.AreEqual( "Setup", PageOf( panel ),
+			$"one escape left the form\n{Describe( panel )}" );
+
+		panel.OnButtonTyped( new ButtonEvent( ButtonCode.KEY_ESCAPE, true, KeyboardModifiers.None ) );
+		Tick( root, panel, 40 );
+
+		Assert.AreEqual( "Types", PageOf( panel ),
+			$"the second escape did not leave the form\n{Describe( panel )}" );
 	}
 
 	//The icons are elements with a name in them, in the family the icons are in.
