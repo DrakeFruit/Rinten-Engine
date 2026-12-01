@@ -48,6 +48,14 @@
 		@* The launcher's own version, which is worth having in front of somebody rather than in a tooltip on the mark. *@
 		<div class="stamp" tooltip="Rinten launcher version">rinten @Version</div>
 
+		@* The keys, where somebody can read them without opening anything: there is no help page,
+		   and a launcher that answers the keyboard should say which keys it answers. *@
+		<div class="keys">
+			<div>Ctrl+F search</div>
+			<div>Ctrl+O open · Ctrl+N new</div>
+			<div>Ctrl+Tab engines</div>
+		</div>
+
 		@* Community links in the corner by the logo *@
 		<div class="corners">
 			<CommunityLinks />
@@ -1454,6 +1462,14 @@
 			return;
 		}
 
+		//Arrows walk the cards the way the list reads, because Tab is a long way round a grid.
+		if ( e.Button is "left" or "right" or "up" or "down"
+			&& InputFocus.Current is { } focused && focused.HasClass( "card" ) )
+		{
+			MoveCardFocus( e.Button is "left" or "up" );
+			return;
+		}
+
 		//Out of the page that is not the list, rather than out of the window.
 		if ( e.Button == "escape" && Section == Part.Projects && Showing != Page.Projects )
 		{
@@ -1461,14 +1477,47 @@
 			return;
 		}
 
+		//The engines are a tab away rather than a trip through the rows, and so are the projects.
+		if ( e.Button == "tab" && e.HasCtrl )
+		{
+			Go( Section == Part.Projects ? Part.Versions : Part.Projects );
+			return;
+		}
+
 		if ( Section == Part.Projects && Showing == Page.Projects )
 		{
 			if ( e.Button == "f" && e.HasCtrl ) { FocusSearch(); return; }
 			if ( e.Button == "o" && e.HasCtrl ) { AddFromFolder( true ); return; }
+			if ( e.Button == "n" && e.HasCtrl ) { StartCreate(); return; }
 			if ( e.Button == "slash" && !Searching ) { FocusSearch(); return; }
 		}
 
+		//Escape on the engines goes back to the projects rather than doing nothing: the key that
+		//leaves a page should leave every page.
+		if ( e.Button == "escape" && Section == Part.Versions )
+		{
+			Go( Part.Projects );
+			return;
+		}
+
 		base.OnButtonTyped( e );
+	}
+
+	//The next card in the list, in the order the cards are numbered: right and down go on, left and
+	//up come back, and the ends wrap rather than stopping.
+	private void MoveCardFocus( bool backwards )
+	{
+		var cards = Descendants
+			.Where( x => x.HasClass( "card" ) && x.AcceptsFocus )
+			.OrderBy( x => x.TabIndex )
+			.ToList();
+
+		if ( cards.Count == 0 ) return;
+
+		var at = cards.FindIndex( x => x == InputFocus.Current );
+		var next = at < 0 ? 0 : ( at + ( backwards ? -1 : 1 ) + cards.Count ) % cards.Count;
+
+		cards[next].Focus();
 	}
 
 	private void FocusSearch()

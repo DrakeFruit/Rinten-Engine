@@ -538,6 +538,32 @@ public class LauncherPanelTreeTests
 			$"the folded row does not hold the three actions\n{Describe( panel )}" );
 	}
 
+	//The window answers the keys it prints in the side: Ctrl+N makes, Ctrl+Tab crosses to the engines,
+	//Escape comes back.
+	[TestMethod]
+	public void TheWindowAnswersItsKeys()
+	{
+		var panel = Build( out var root );
+
+		panel.OnButtonTyped( new ButtonEvent( ButtonCode.KEY_N, true, KeyboardModifiers.Ctrl ) );
+		Tick( root, panel );
+
+		Assert.AreEqual( "Types", PageOf( panel ),
+			$"Ctrl+N did not open the form\n{Describe( panel )}" );
+
+		panel.OnButtonTyped( new ButtonEvent( ButtonCode.KEY_TAB, true, KeyboardModifiers.Ctrl ) );
+		Tick( root, panel );
+
+		Assert.IsNotNull( Showing( panel, "releases" ),
+			$"Ctrl+Tab did not cross to the engines\n{Describe( panel )}" );
+
+		panel.OnButtonTyped( new ButtonEvent( ButtonCode.KEY_ESCAPE, true, KeyboardModifiers.None ) );
+		Tick( root, panel );
+
+		Assert.IsNotNull( Showing( panel, "projects" ),
+			$"Escape did not come back from the engines\n{Describe( panel )}" );
+	}
+
 	//The icons are elements with a name in them, in the family the icons are in.
 	[TestMethod]
 	public void TheIconsAskForTheIconFont()
