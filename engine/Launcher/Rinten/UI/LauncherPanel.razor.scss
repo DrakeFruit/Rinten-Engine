@@ -291,21 +291,6 @@ LauncherPanel
 		color: $ink-faint;
 	}
 
-	//The keys the launcher answers, at the foot of the side: there is no help page, and a window
-	//that can be used without the pointer should say how.
-	.keys
-	{
-		flex-direction: column;
-		flex-shrink: 0;
-
-		padding: 8px 8px 12px 12px;
-
-		font-size: $type-micro;
-		color: $ink-faint;
-
-		div { line-height: 1.5; }
-	}
-
 	.community > .link
 	{
 		@include well;

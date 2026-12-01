@@ -540,24 +540,17 @@ public class LauncherPanelTreeTests
 			$"the folded row does not hold the three actions\n{Describe( panel )}" );
 	}
 
-	//The window answers the keys it prints in the side: Ctrl+N makes, Ctrl+Tab crosses to the engines,
-	//Escape comes back.
+	//Escape leaves the engines the way it leaves every other page.
 	[TestMethod]
-	public void TheWindowAnswersItsKeys()
+	public void EscapeLeavesTheEngines()
 	{
 		var panel = Build( out var root );
 
-		panel.OnButtonTyped( new ButtonEvent( ButtonCode.KEY_N, true, KeyboardModifiers.Ctrl ) );
-		Tick( root, panel );
-
-		Assert.AreEqual( "Types", PageOf( panel ),
-			$"Ctrl+N did not open the form\n{Describe( panel )}" );
-
-		panel.OnButtonTyped( new ButtonEvent( ButtonCode.KEY_TAB, true, KeyboardModifiers.Ctrl ) );
+		panel.Descendants.Where( x => x.HasClass( "tab" ) ).ToList()[1].CreateEvent( "onclick" );
 		Tick( root, panel );
 
 		Assert.IsNotNull( Showing( panel, "releases" ),
-			$"Ctrl+Tab did not cross to the engines\n{Describe( panel )}" );
+			$"the engines did not open\n{Describe( panel )}" );
 
 		panel.OnButtonTyped( new ButtonEvent( ButtonCode.KEY_ESCAPE, true, KeyboardModifiers.None ) );
 		Tick( root, panel );
@@ -586,10 +579,9 @@ public class LauncherPanelTreeTests
 			$"controls share a Tab number:\n{string.Join( "\n", shared )}\n{Describe( panel )}" );
 	}
 
-	//Tab is the launcher's advertised way through the list, and the field it focuses at launch used to
-	//eat it: the caret sat in the search and Tab did nothing. Ctrl+N was swallowed the same way.
+	//Tab is how the list is reached, and the field the launcher focuses at launch used to eat it.
 	[TestMethod]
-	public void TabAndCtrlNWorkFromTheSearchField()
+	public void TabLeavesTheSearchField()
 	{
 		var panel = Build( out var root );
 
@@ -609,13 +601,7 @@ public class LauncherPanelTreeTests
 		search.OnButtonTyped( letter );
 
 		Assert.IsTrue( letter.StopPropagation,
-			$"the search field let a letter through to the window's shortcuts\n{Describe( panel )}" );
-
-		search.OnButtonTyped( new ButtonEvent( ButtonCode.KEY_N, true, KeyboardModifiers.Ctrl ) );
-		Tick( root, panel );
-
-		Assert.AreEqual( "Types", PageOf( panel ),
-			$"Ctrl+N was swallowed by the search field\n{Describe( panel )}" );
+			$"the search field let a letter through to the window\n{Describe( panel )}" );
 	}
 
 	//A project pinned to an engine that is not installed must not open with another one quietly: the

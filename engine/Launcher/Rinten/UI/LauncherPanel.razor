@@ -20,12 +20,14 @@
 			<div class="caption">Projects</div>
 		</div>
 
-		<div class="nav add @(Section == Part.Projects && Showing != Page.Projects ? "on" : "")" onclick=@StartCreate>
+		<div class="nav add @(Section == Part.Projects && Showing != Page.Projects ? "on" : "")"
+			tooltip="Make a new project" onclick=@StartCreate>
 			<i>create_new_folder</i>
 			<div class="caption">Create New Project</div>
 		</div>
 
-		<div class="nav tab @(Section == Part.Versions ? "on" : "")" onclick=@( () => Go( Part.Versions ) )>
+		<div class="nav tab @(Section == Part.Versions ? "on" : "")"
+			tooltip="The engines installed here" onclick=@( () => Go( Part.Versions ) )>
 			<i>layers</i>
 			<div class="caption">Versions</div>
 		</div>
@@ -48,14 +50,6 @@
 		@* The launcher's own version, which is worth having in front of somebody rather than in a tooltip on the mark. *@
 		<div class="stamp" tooltip="Rinten launcher version">rinten @Version</div>
 
-		@* The keys, where somebody can read them without opening anything: there is no help page,
-		   and a launcher that answers the keyboard should say which keys it answers. *@
-		<div class="keys">
-			<div>Ctrl+F search</div>
-			<div>Ctrl+O open · Ctrl+N new</div>
-			<div>Ctrl+Tab engines</div>
-		</div>
-
 		@* Community links in the corner by the logo *@
 		<div class="corners">
 			<CommunityLinks />
@@ -69,11 +63,11 @@
 			   the way back in front of that. *@
 			@if ( Section == Part.Projects && Showing == Page.Projects )
 			{
-				<TextField @ref="Search" class="search" />
+				<TextField @ref="Search" class="search" tooltip="Search projects" />
 
 				@* The verb a first-timer looks for, out where they look for it rather than three pages
 				   inside Create New Project. It opens rather than makes: the project is already there. *@
-				<div class="button open" tooltip="Open a project that is already on this machine (Ctrl+O)"
+				<div class="button open" tooltip="Open a project that is already on this machine"
 					onclick=@( () => AddFromFolder( true ) )>
 					<i>folder_open</i>
 					<div class="caption">Open project</div>
@@ -800,7 +794,7 @@
 
 @code
 {
-	//The window itself holds the keys that belong to the window: Ctrl+F, Ctrl+O, Escape. It is not a
+	//The window itself holds the keys that belong to the window: Escape, and the arrows from a card. It is not a
 	//Tab stop, but when a control lets go of focus the keys still land somewhere that answers.
 	//Where the exceptions nobody mapped are written down, for whoever has to find out what they were.
 	private static readonly Rinten.Diagnostics.Logger Log = new( "launcher" );
@@ -1440,38 +1434,16 @@
 			//to open a project without tabbing through every card in the list.
 			Search.Submitted = _ => OpenTopMatch();
 
-			//The field takes every key once it has them, so the window's two shortcuts are taken
-			//here first. The caret starts in this field, which is where they are most likely pressed.
+			//The field takes every key once it has them, so the one key the window needs from it is
+			//taken here first: Escape belongs to whatever is open, not to the filter.
 			Search.ButtonTyped = e =>
 			{
 				if ( !e.Pressed ) return;
 
-				if ( e.Button == "o" && e.HasCtrl )
+				if ( e.Button == "escape" && ( MenuFor is not null || ChoosingFor is not null || MissingPinProject is not null ) )
 				{
-					e.StopPropagation = true;
-					AddFromFolder( true );
-				}
-				else if ( e.Button == "f" && e.HasCtrl )
-				{
-					e.StopPropagation = true;
-					Search.SelectAll();
-				}
-				else if ( e.Button == "n" && e.HasCtrl )
-				{
-					e.StopPropagation = true;
-					StartCreate();
-				}
-				else if ( e.Button == "escape" && ( MenuFor is not null || ChoosingFor is not null || MissingPinProject is not null ) )
-				{
-					//The caret lives here at launch, so Escape while it does belongs to what is open,
-					//not to the filter in the field.
 					e.StopPropagation = true;
 					CloseOverlays();
-				}
-				else if ( e.Button == "slash" && string.IsNullOrEmpty( Filter ) )
-				{
-					e.StopPropagation = true;
-					Search.SelectAll();
 				}
 			};
 
@@ -1562,19 +1534,9 @@
 			return;
 		}
 
-		//The engines are a tab away rather than a trip through the rows, and so are the projects.
-		if ( e.Button == "tab" && e.HasCtrl )
-		{
-			Go( Section == Part.Projects ? Part.Versions : Part.Projects );
-			return;
-		}
-
 		if ( Section == Part.Projects && Showing == Page.Projects )
 		{
-			if ( e.Button == "f" && e.HasCtrl ) { FocusSearch(); return; }
-			if ( e.Button == "o" && e.HasCtrl ) { AddFromFolder( true ); return; }
-			if ( e.Button == "n" && e.HasCtrl ) { StartCreate(); return; }
-			if ( e.Button == "slash" && !Searching ) { FocusSearch(); return; }
+			//Return on the search still opens the first match: that is the field's own key, not a shortcut.
 		}
 
 		//Escape on the engines goes back to the projects rather than doing nothing: the key that
@@ -1639,14 +1601,6 @@
 		}
 
 		target?.Focus();
-	}
-
-	private void FocusSearch()
-	{
-		if ( !Search.IsValid() ) return;
-
-		Search.Focus();
-		Search.SelectAll();
 	}
 
 	//Return on the search: the first project it is showing, the list before what is only on the disk.
@@ -2216,7 +2170,7 @@
 		StateHasChanged();
 	}
 
-	//Whether to open what was picked, or only add it. Open project and Ctrl+O open it; the tiles
+	//Whether to open what was picked, or only add it. Open project opens it; the tiles
 	//page adds it to the list and shows the list, which is the page that asked.
 	private void AddFromFolder( bool open = false )
 	{
