@@ -14,10 +14,10 @@
 		@* Where the window is. Home is the list of projects, from wherever the
 		   making of one had got to; the row under it is that making. *@
 		<div class="nav tab @(Section == Part.Projects && Showing == Page.Projects ? "on" : "")"
-			tooltip="Projects"
+			tooltip="The projects on this machine"
 			onclick=@( () => Go( Part.Projects ) )>
 			<i>home</i>
-			<div class="caption">Home</div>
+			<div class="caption">Projects</div>
 		</div>
 
 		<div class="nav add @(Section == Part.Projects && Showing != Page.Projects ? "on" : "")" onclick=@StartCreate>
@@ -125,7 +125,7 @@
 						{
 							@{ var project = group.Projects[at]; }
 
-							<div class="card @(project == Opening ? "opening" : "") @(IsPorting( project ) ? "porting" : "") @(JustArrived( project ) ? "arrived" : "")"
+							<div class="card @(project == Opening ? "opening" : "") @(IsPorting( project ) ? "porting" : "")"
 								tooltip="@OpenHint( project )"
 								style="animation-delay: @Stagger( index + at )"
 								TabIndex="@CardTab( index, at, 0 )"
@@ -149,10 +149,15 @@
 									<div class="arrival"></div>
 								}
 
-								<div class="thumb @(HasThumb( project ) ? "has-image" : "")">
-									@if ( HasThumb( project ) )
+								@{
+									//One lookup for the pair: the picture is what decides the class and what is drawn.
+									var thumb = Thumb( project );
+								}
+
+								<div class="thumb @(thumb is not null ? "has-image" : "")">
+									@if ( thumb is not null )
 									{
-										<Image class="pic" Texture=@Thumb( project ) />
+										<Image class="pic" Texture=@thumb />
 									}
 									else
 									{
@@ -309,7 +314,7 @@
 						<div class="caption">@( Searching ? "Nothing matches that" : "No projects yet" )</div>
 
 						<div class="hint">
-							@( Searching ? "Try a shorter word" : "Create one here, or add a project that is already on this machine" )
+							@( Searching ? "Try a shorter word" : "Make one here, or open one from anywhere on this machine." )
 						</div>
 					</div>
 				}
@@ -424,13 +429,13 @@
 
 					<div class="glyph"><i>folder_open</i></div>
 
-					<div class="name">Existing project</div>
-					<div class="about">One that is already on this machine. Nothing is made; the launcher is pointed at it.</div>
+					<div class="name">Add an existing project</div>
+					<div class="about">One that is already on this machine. Nothing is made; it is added to the list.</div>
 
 					<div class="fill"></div>
 
 					<div class="pick">
-						<div class="caption">Find it</div>
+						<div class="caption">Add it</div>
 						<i>arrow_forward</i>
 					</div>
 				</div>
@@ -627,7 +632,7 @@
 								</div>
 
 								<div class="button plain" tooltip="Stop and delete what came" onclick=@( () => AskDiscard( row ) )>
-									<div class="caption">Cancel</div>
+									<div class="caption">Discard</div>
 								</div>
 							}
 						}
@@ -747,6 +752,9 @@
 {
 	//The window itself holds the keys that belong to the window: Ctrl+F, Ctrl+O, Escape. It is not a
 	//Tab stop, but when a control lets go of focus the keys still land somewhere that answers.
+	//Where the exceptions nobody mapped are written down, for whoever has to find out what they were.
+	private static readonly Rinten.Diagnostics.Logger Log = new( "launcher" );
+
 	public LauncherPanel()
 	{
 		AcceptsFocus = true;
@@ -925,6 +933,9 @@
 	//Whether that answer is a refusal rather than a confirmation: it changes the glyph and the tint, not the place.
 	private bool NoticeBad { get; set; }
 
+	//When the answer arrived. A confirmation is moments old or it is furniture; a refusal stays until dismissed.
+	private double NoticeAt { get; set; }
+
 	//The version whose removal has been asked for once, and what removing it costs.
 	private string ConfirmingRemove { get; set; }
 
@@ -961,6 +972,7 @@
 	{
 		Notice = string.IsNullOrWhiteSpace( message ) ? null : message;
 		NoticeBad = bad;
+		NoticeAt = PanelRealTime.TimeNow;
 	}
 
 	private void DismissNotice()
@@ -981,6 +993,9 @@
 			//A search is answered by the cards found on the disk as well as the ones in the list,
 			//so counting only the list would say "0 matches" over a page of matches.
 			if ( Searching ) count += Nearby.Count();
+
+			//The empty block already says nothing matched; saying it twice, once at each end of the page, is noise.
+			if ( Searching && count == 0 ) return string.Empty;
 
 			if ( Searching ) return count == 1 ? "1 match" : $"{count} matches";
 			return count == 1 ? "1 project" : $"{count} projects";
@@ -1538,6 +1553,14 @@
 			StateHasChanged();
 		}
 
+		//A confirmation is a moment, not furniture. It goes after a few seconds; a refusal waits for
+		//the reader, because a failure that vanishes is a failure nobody had a chance to act on.
+		if ( Notice is not null && !NoticeBad && PanelRealTime.TimeNow - NoticeAt > 6.0 )
+		{
+			Notice = null;
+			StateHasChanged();
+		}
+
 		//A port that has finished leaves a folder full of content behind it, so the list is read again:
 		//the card is holding a title and a picture from a project that was empty when it was written down.
 		if ( PortingPath is not null && PortFinished( out var failed ) )
@@ -1643,6 +1666,9 @@
 		{
 			try
 			{
+				//The window is about to go, and this is the path that does not go through Chosen.
+				LauncherPreferences.Save();
+
 				LauncherLaunch.Start( project );
 				EditorUtility.Quit();
 			}
@@ -1963,6 +1989,11 @@
 
 		var written = Projects.TryAddFromFile( path );
 		Projects.SaveList();
+
+		//Made here rather than on the way out: creating a project can set the default folder, and the
+		//launcher may be quit from the editor without ever passing through Chosen.
+		LauncherPreferences.Save();
+
 		Reread();
 
 		Arrive( path );
@@ -2058,6 +2089,8 @@
 
 			return;
 		}
+
+		Arrive( project.ConfigFilePath );
 
 		Notify( Projects.GetAll().Count() > before
 			? $"{project.Config?.Title ?? "The project"} is in the list."
@@ -2243,8 +2276,17 @@
 		System.IO.DirectoryNotFoundException => "That folder isn't there any more. Choose another one.",
 		System.IO.PathTooLongException => "That path is too long for this computer. Choose a shorter one.",
 		System.IO.IOException => "The folder couldn't be made. Check there is room on the disk.",
-		_ => e.Message
+		_ => Unknown( e, "The project couldn't be written. Open Logs for the details." )
 	};
+
+	//An exception nobody mapped is still worth a sentence the user can act on, and a line in the log
+	//for whoever has to find out what it was. The stack is not the launcher's to read out.
+	private static string Unknown( Exception e, string said )
+	{
+		Log.Warning( $"{said} ({e.GetType().Name}: {e.Message})" );
+
+		return said;
+	}
 
 	private void OpenVersion( LauncherVersionList.Row row )
 	{

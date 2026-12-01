@@ -441,6 +441,10 @@ $lit-reach: 66%;
 		animation-name: editor-rise;
 		animation-duration: $length;
 		animation-timing-function: $ease;
+
+		//Holds the first frame through whatever delay the markup put on it, so a thing waiting its
+		//turn is not simply there and then jumping.
+		animation-fill-mode: backwards;
 	}
 
 	&:outro

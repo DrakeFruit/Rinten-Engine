@@ -12,6 +12,10 @@ internal static class ProjectThumbs
 		if ( string.IsNullOrEmpty( path ) || !File.Exists( path ) )
 			return null;
 
+		//A cache, not a record: past a few hundred pictures, start again rather than hold a texture
+		//for every project the launcher has ever been shown.
+		if ( Cache.Count > 256 ) Cache.Clear();
+
 		var key = path + ":" + File.GetLastWriteTimeUtc( path ).Ticks;
 
 		if ( Cache.TryGetValue( key, out var texture ) )

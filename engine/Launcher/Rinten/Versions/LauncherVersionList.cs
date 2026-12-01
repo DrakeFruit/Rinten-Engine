@@ -10,6 +10,7 @@ namespace Rinten;
 //What the versions tab shows: the GitHub releases plus whatever is unpacked here.
 internal sealed class LauncherVersionList
 {
+	private static readonly Diagnostics.Logger Log = new( "versions" );
 	//One version, and what can be done about it.
 	public sealed class Row
 	{
@@ -271,8 +272,17 @@ internal sealed class LauncherVersionList
 		UnauthorizedAccessException => "the folder can't be written to",
 		InvalidDataException => "the download is damaged - try again",
 		IOException => "the disk refused it - check there is room",
-		_ => e.Message
+		_ => Unknown( e )
 	};
+
+	//Whatever was not mapped still gets a sentence and a log line, rather than an exception's own text
+	//written for whoever wrote the code, which reads as the launcher having come apart.
+	private static string Unknown( Exception e )
+	{
+		Log.Warning( $"install failed unexpectedly ({e.GetType().Name}: {e.Message})" );
+
+		return "something unexpected went wrong - open Logs";
+	}
 
 	private static ReleaseApi Api() => new( LauncherPreferences.ReleasesRepository );
 

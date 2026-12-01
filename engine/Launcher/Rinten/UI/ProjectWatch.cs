@@ -21,8 +21,9 @@ internal sealed class ProjectWatch : IDisposable
 	//Quiet time in ms before rereading, so a burst of delete events causes one reread
 	private const int Quiet = 250;
 
-	//Cap on concurrent folder watches, since each uses an inotify watch slot
-	private const int Most = 32;
+	//Cap on concurrent folder watches, since each uses an inotify watch slot. Each project is watched
+	//by its folder and its parent, so this is room for about sixty projects before the oldest fall off.
+	private const int Most = 128;
 
 	//Whether something changed and the disk has been still since. Asked once a frame and answered out of two fields - no folder
 	//is opened and nothing is stat'ed to work it out. The reading of the disk happens after this says yes, and only then.
