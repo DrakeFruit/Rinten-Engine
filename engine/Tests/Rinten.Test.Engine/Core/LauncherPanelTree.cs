@@ -506,6 +506,38 @@ public class LauncherPanelTreeTests
 			$"none of the filters is chosen, so the list says nothing about what it is showing\n{Describe( panel )}" );
 	}
 
+	//The lesser verbs are folded under the card rather than holding three square-widths of every card open.
+	[TestMethod]
+	public void TheCardsVerbsFoldOutUnderIt()
+	{
+		using var seeded = new AProjectInTheList();
+
+		var panel = Build( out var root );
+
+		var card = panel.Descendants.First( x => x.HasClass( "card" ) );
+		var squares = card.Descendants.Where( x => x.HasClass( "square" ) ).ToList();
+
+		Assert.IsTrue( squares.Count <= 2,
+			$"the resting card still carries {squares.Count} squares\n{Describe( panel )}" );
+
+		Assert.IsNull( panel.Descendants.FirstOrDefault( x => x.HasClass( "card-menu" ) ),
+			$"a card's menu is open before anybody asked for it\n{Describe( panel )}" );
+
+		var more = squares.FirstOrDefault( x => x.HasClass( "secondary" ) );
+
+		Assert.IsNotNull( more, $"the card has no way to reach its other actions\n{Describe( panel )}" );
+
+		more.CreateEvent( "onclick" );
+		Tick( root, panel );
+
+		var menu = panel.Descendants.FirstOrDefault( x => x.HasClass( "card-menu" ) );
+
+		Assert.IsNotNull( menu, $"pressing more did not fold the actions out\n{Describe( panel )}" );
+
+		Assert.AreEqual( 3, menu.Descendants.Count( x => x.HasClass( "channel" ) ),
+			$"the folded row does not hold the three actions\n{Describe( panel )}" );
+	}
+
 	//The icons are elements with a name in them, in the family the icons are in.
 	[TestMethod]
 	public void TheIconsAskForTheIconFont()

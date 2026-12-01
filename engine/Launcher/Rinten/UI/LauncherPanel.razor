@@ -186,7 +186,7 @@
 											   which one is the way to change it rather than a caption with a
 											   square four actions away. *@
 											<div class="pin" tooltip="@PinHint( pin ) Press to change the engine"
-												TabIndex="@CardTab( index, at, 5 )"
+												TabIndex="@CardTab( index, at, 3 )"
 												onclick=@( ( PanelEvent e ) => ChooseEngine( e, project ) )>
 												<i class="@( PinPresent( pin ) ? "" : "warn" )">@( PinPresent( pin ) ? "layers" : "error_outline" )</i>
 												<div class="caption when @( PinPresent( pin ) ? "" : "warn" )">engine @pin</div>
@@ -197,7 +197,7 @@
 											<div class="dot">•</div>
 
 											<div class="pin" tooltip="Opens with this editor - press to choose an engine"
-												TabIndex="@CardTab( index, at, 5 )"
+												TabIndex="@CardTab( index, at, 3 )"
 												onclick=@( ( PanelEvent e ) => ChooseEngine( e, project ) )>
 												<i>layers</i>
 												<div class="caption when">bundled</div>
@@ -219,33 +219,42 @@
 								@if ( !IsPorting( project ) )
 								{
 									<div class="actions">
-										<div class="square secondary" tooltip="Remove from the list - the folder stays on disk"
+										<div class="square secondary @(MenuFor == project.ConfigFilePath ? "on" : "")"
+											tooltip="Copy the path, show the folder, remove from the list"
 											TabIndex="@CardTab( index, at, 1 )"
-											onclick=@( ( PanelEvent e ) => Forget( e, project ) )>
-											<i>close</i>
-										</div>
-
-										<div class="square secondary" tooltip="Copy path"
-											TabIndex="@CardTab( index, at, 2 )"
-											onclick=@( ( PanelEvent e ) => CopyPath( e, project ) )>
-											<i>content_copy</i>
-										</div>
-
-										<div class="square secondary" tooltip="Show in folder"
-											TabIndex="@CardTab( index, at, 3 )"
-											onclick=@( ( PanelEvent e ) => ShowInFolder( e, project ) )>
-											<i>folder</i>
+											onclick=@( ( PanelEvent e ) => ToggleMenu( e, project ) )>
+											<i>more_horiz</i>
 										</div>
 
 										<div class="square @(project.Pinned ? "on" : "")"
 											tooltip="@( project.Pinned ? "Unpin" : "Keep at the top" )"
-											TabIndex="@CardTab( index, at, 4 )"
+											TabIndex="@CardTab( index, at, 2 )"
 											onclick=@( ( PanelEvent e ) => Pin( e, project ) )>
 											<i>push_pin</i>
 										</div>
 									</div>
 								}
 							</div>
+
+							@* What the card can do, folded away under it: a row of four squares held
+							   their width open whether or not anybody was pointing at the card, and
+							   three of them were only ever reached by hovering to find them. *@
+							@if ( MenuFor == project.ConfigFilePath )
+							{
+								<div class="card-menu">
+									<div class="channel" tooltip="Copy the folder's path"
+										TabIndex="@CardTab( index, at, 4 )"
+										onclick=@( ( PanelEvent e ) => CopyPath( e, project ) )>Copy path</div>
+
+									<div class="channel" tooltip="Show the folder in the file manager"
+										TabIndex="@CardTab( index, at, 5 )"
+										onclick=@( ( PanelEvent e ) => ShowInFolder( e, project ) )>Show in folder</div>
+
+									<div class="channel" tooltip="The folder stays on disk"
+										TabIndex="@CardTab( index, at, 6 )"
+										onclick=@( ( PanelEvent e ) => Forget( e, project ) )>Remove from list</div>
+								</div>
+							}
 
 							@if ( ChoosingFor == project.ConfigFilePath )
 							{
@@ -254,7 +263,7 @@
 
 									<div class="channel @(EngineVersions.GetProjectPin( project ) is null ? "on" : "")"
 										tooltip="The engine this launcher ships with"
-										TabIndex="@CardTab( index, at, 6 )"
+										TabIndex="@CardTab( index, at, 7 )"
 										onclick=@( () => SetEngine( project, null ) )>bundled engine</div>
 
 									@for ( var choice = 0; choice < Choices.Count; choice++ )
@@ -263,14 +272,14 @@
 
 										<div class="channel @(EngineVersions.GetProjectPin( project ) == engine.Version ? "on" : "")"
 											tooltip="Open with engine @engine.Version"
-											TabIndex="@CardTab( index, at, 7 + choice )"
+											TabIndex="@CardTab( index, at, 8 + choice )"
 											onclick=@( () => SetEngine( project, engine.Version ) )>@engine.Version</div>
 									}
 
 									@if ( !Choices.Any() )
 									{
 										<div class="channel" tooltip="Install an engine version first"
-											TabIndex="@CardTab( index, at, 7 )"
+											TabIndex="@CardTab( index, at, 8 )"
 											onclick=@( () => Go( Part.Versions ) )>install one</div>
 									}
 								</div>
@@ -786,6 +795,9 @@
 
 	//The project whose engine picker is open, by its file.
 	private string ChoosingFor { get; set; }
+
+	//Which card has its menu open under it: the verbs that used to be squares of their own.
+	private string MenuFor { get; set; }
 
 	//What the picker offers, read from the disk when it opens.
 	private List<EngineVersions.Installed> Choices { get; set; } = [];
@@ -2272,6 +2284,18 @@
 		StateHasChanged();
 	}
 
+	//Folds the card's lesser verbs out under it, and away again.
+	private void ToggleMenu( PanelEvent e, Project project )
+	{
+		e.StopPropagation();
+
+		if ( project is null ) return;
+
+		MenuFor = MenuFor == project.ConfigFilePath ? null : project.ConfigFilePath;
+
+		StateHasChanged();
+	}
+
 	//Null is this editor; a version is opened by its own editor from then on.
 	private void SetEngine( Project project, string version )
 	{
@@ -2312,7 +2336,7 @@
 		Shown.Aggregate( 0, ( hash, x ) => HashCode.Combine( hash, x.LastOpened.Ticks, x.Pinned ) ),
 		Showing, Forward, HashCode.Combine( SetupHash, PortingPath, ArrivedPath, Section, Versions.Revision,
 			Scan.Revision, HashCode.Combine( ChoosingFor, PinRevision, installedRevision, Notice, NoticeBad,
-				HashCode.Combine( ConfirmingRemove, RemoveNote, ConfirmingDiscard, Channel ) ) ) );
+				HashCode.Combine( ConfirmingRemove, RemoveNote, ConfirmingDiscard, Channel, MenuFor ) ) ) );
 
 	//The project being made, as one number. Everything on that page is drawn from these, so a change to any of them is a page to build again.
 	private int SetupHash => Creating is null ? 0 : HashCode.Combine(

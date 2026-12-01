@@ -256,6 +256,22 @@ LauncherPanel
 	//Only the pin shows at rest: it is a state, and a card should say it without being pointed at.
 	//The four verbs keep their place in the row and in the Tab order, and arrive when the card is
 	//pointed at or the keyboard is inside it - including on a square that has just been reached.
+	//What a card can do, folded out under it: a row of lesser verbs rather than three more squares
+	//competing with the title, and each one says what it does instead of being a glyph to hover.
+	.card-menu
+	{
+		flex-direction: row;
+		align-items: center;
+		flex-wrap: wrap;
+
+		flex-shrink: 0;
+
+		gap: 2px;
+		margin: -2px 0px 4px 41px;
+	}
+
+	.card-menu .channel { height: 22px; }
+
 	.card .square.secondary
 	{
 		opacity: 0;
