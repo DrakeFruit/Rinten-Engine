@@ -63,6 +63,7 @@ LauncherPanel
 	.type:focus,
 	.check:focus,
 	.source:focus,
+	.pin:focus,
 	.back:focus
 	{
 		outline: 1px solid $edge-focus;
@@ -487,6 +488,17 @@ LauncherPanel
 		&:hover { background-color: $chip-hover; }
 	}
 
+	//The words in front of a row of choices - which engine, or which channel - so the row says what
+	//picking one does rather than leaving the reader to infer it from the options.
+	.engine-label
+	{
+		flex-shrink: 0;
+		padding: 0px 6px;
+
+		font-size: $type-micro;
+		color: $ink-faint;
+	}
+
 	.button
 	{
 		@include pressable;
@@ -791,6 +803,27 @@ LauncherPanel
 			.caption.warn { color: $red-text; }
 
 			i.warn { color: $red-text; }
+
+			//The engine chip is a control: the thing that says which engine opens this project is
+			//the way to change it. It sits in the small print but it answers the pointer and Tab.
+			.pin
+			{
+				@include pressable;
+
+				flex-direction: row;
+				align-items: center;
+				flex-shrink: 1;
+				min-width: 0;
+
+				margin-left: 2px;
+				padding: 0px 4px;
+
+				border-radius: $radius-1;
+
+				&:hover { background-color: $veil; }
+
+				.caption { margin-left: 3px; }
+			}
 
 			.dot
 			{

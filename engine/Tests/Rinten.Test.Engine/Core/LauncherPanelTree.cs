@@ -371,7 +371,8 @@ public class LauncherPanelTreeTests
 		var controls = panel.Descendants.Where( x =>
 			( x.HasClass( "nav" ) || x.HasClass( "square" ) || x.HasClass( "card" )
 			|| x.HasClass( "channel" ) || x.HasClass( "button" ) || x.HasClass( "type" )
-			|| x.HasClass( "check" ) || x.HasClass( "source" ) || x.HasClass( "link" ) )
+			|| x.HasClass( "check" ) || x.HasClass( "source" ) || x.HasClass( "link" )
+			|| x.HasClass( "pin" ) )
 			&& !x.HasClass( "off" ) && !x.HasClass( "porting" ) ).ToList();
 
 		Assert.IsTrue( controls.Count > 0, $"the launcher has no controls at all\n{Describe( panel )}" );
@@ -455,6 +456,31 @@ public class LauncherPanelTreeTests
 
 		Assert.AreEqual( "Types", PageOf( panel ),
 			$"the second escape did not leave the form\n{Describe( panel )}" );
+	}
+
+	//The engine is changed from the chip that names it, not from a square four actions away.
+	[TestMethod]
+	public void TheEngineIsChangedFromItsChip()
+	{
+		using var seeded = new AProjectInTheList();
+
+		var panel = Build( out var root );
+
+		var chip = panel.Descendants.FirstOrDefault( x => x.HasClass( "pin" ) );
+
+		Assert.IsNotNull( chip, $"the card does not say which engine opens it\n{Describe( panel )}" );
+
+		Assert.IsTrue( chip.AcceptsFocus,
+			$"the engine chip cannot be reached with Tab\n{Describe( panel )}" );
+
+		chip.CreateEvent( "onclick" );
+		Tick( root, panel );
+
+		Assert.IsNotNull( panel.Descendants.FirstOrDefault( x => x.HasClass( "engines" ) && !x.IsDeleting ),
+			$"pressing the engine chip did not offer the engines\n{Describe( panel )}" );
+
+		Assert.IsNotNull( panel.Descendants.FirstOrDefault( x => x.HasClass( "channel" ) && x.HasClass( "on" ) ),
+			$"the picker does not say which engine is current\n{Describe( panel )}" );
 	}
 
 	//The icons are elements with a name in them, in the family the icons are in.

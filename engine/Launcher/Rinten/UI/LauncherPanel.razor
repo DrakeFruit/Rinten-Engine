@@ -181,9 +181,27 @@
 										@if ( EngineVersions.GetProjectPin( project ) is { } pin )
 										{
 											<div class="dot">•</div>
-											<i class="@( PinPresent( pin ) ? "" : "warn" )">@( PinPresent( pin ) ? "layers" : "error_outline" )</i>
-											<div class="caption when @( PinPresent( pin ) ? "" : "warn" )"
-												tooltip="@PinHint( pin )">engine @pin</div>
+
+											@* The engine is the thing this launcher is for, so the chip that says
+											   which one is the way to change it rather than a caption with a
+											   square four actions away. *@
+											<div class="pin" tooltip="@PinHint( pin ) Press to change the engine"
+												TabIndex="@CardTab( index, at, 5 )"
+												onclick=@( ( PanelEvent e ) => ChooseEngine( e, project ) )>
+												<i class="@( PinPresent( pin ) ? "" : "warn" )">@( PinPresent( pin ) ? "layers" : "error_outline" )</i>
+												<div class="caption when @( PinPresent( pin ) ? "" : "warn" )">engine @pin</div>
+											</div>
+										}
+										else
+										{
+											<div class="dot">•</div>
+
+											<div class="pin" tooltip="Opens with this editor - press to choose an engine"
+												TabIndex="@CardTab( index, at, 5 )"
+												onclick=@( ( PanelEvent e ) => ChooseEngine( e, project ) )>
+												<i>layers</i>
+												<div class="caption when">bundled</div>
+											</div>
 										}
 
 										@if ( project.Config?.CreatedWith is { } created )
@@ -219,15 +237,9 @@
 											<i>folder</i>
 										</div>
 
-										<div class="square secondary @(ChoosingFor == project.ConfigFilePath ? "on" : "")" tooltip="Engine version"
-											TabIndex="@CardTab( index, at, 4 )"
-											onclick=@( ( PanelEvent e ) => ChooseEngine( e, project ) )>
-											<i>layers</i>
-										</div>
-
 										<div class="square @(project.Pinned ? "on" : "")"
 											tooltip="@( project.Pinned ? "Unpin" : "Keep at the top" )"
-											TabIndex="@CardTab( index, at, 5 )"
+											TabIndex="@CardTab( index, at, 4 )"
 											onclick=@( ( PanelEvent e ) => Pin( e, project ) )>
 											<i>push_pin</i>
 										</div>
@@ -238,10 +250,12 @@
 							@if ( ChoosingFor == project.ConfigFilePath )
 							{
 								<div class="channels engines">
+									<div class="engine-label">Open with</div>
+
 									<div class="channel @(EngineVersions.GetProjectPin( project ) is null ? "on" : "")"
-										tooltip="Open with this editor"
+										tooltip="The engine this launcher ships with"
 										TabIndex="@CardTab( index, at, 6 )"
-										onclick=@( () => SetEngine( project, null ) )>this editor</div>
+										onclick=@( () => SetEngine( project, null ) )>bundled engine</div>
 
 									@for ( var choice = 0; choice < Choices.Count; choice++ )
 									{
@@ -1213,7 +1227,8 @@
 	private static bool IsPressable( Panel panel ) =>
 		panel.HasClass( "nav" ) || panel.HasClass( "square" ) || panel.HasClass( "card" )
 		|| panel.HasClass( "channel" ) || panel.HasClass( "button" ) || panel.HasClass( "type" )
-		|| panel.HasClass( "check" ) || panel.HasClass( "source" ) || panel.HasClass( "link" );
+		|| panel.HasClass( "check" ) || panel.HasClass( "source" ) || panel.HasClass( "link" )
+		|| panel.HasClass( "pin" );
 
 	//Everything the keyboard can reach that does not carry a number of its own is numbered in the order it
 	//appears: the sidebar before the cards, the search before both, the answer line after them. Cards are
