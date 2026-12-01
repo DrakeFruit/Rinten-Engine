@@ -564,6 +564,26 @@ public class LauncherPanelTreeTests
 			$"Escape did not come back from the engines\n{Describe( panel )}" );
 	}
 
+	//Two controls with the same Tab number are one control as far as Tab is concerned: the second can
+	//never be reached by moving forward from the first, and which one wins depends on tree order.
+	[TestMethod]
+	public void EveryControlHasItsOwnPlaceInTheTabOrder()
+	{
+		using var seeded = new AProjectInTheList( 4 );
+
+		var panel = Build( out _ );
+
+		var shared = panel.Descendants
+			.Where( x => x.AcceptsFocus && x.TabIndex > 0 )
+			.GroupBy( x => x.TabIndex )
+			.Where( group => group.Count() > 1 )
+			.Select( group => $"{group.Key}: " + string.Join( ", ", group.Select( x => $"{x.ElementName}[{x.Classes}]" ) ) )
+			.ToList();
+
+		Assert.AreEqual( 0, shared.Count,
+			$"controls share a Tab number:\n{string.Join( "\n", shared )}\n{Describe( panel )}" );
+	}
+
 	//The icons are elements with a name in them, in the family the icons are in.
 	[TestMethod]
 	public void TheIconsAskForTheIconFont()

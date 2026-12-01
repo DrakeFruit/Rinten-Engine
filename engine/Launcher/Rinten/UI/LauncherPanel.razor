@@ -1225,9 +1225,9 @@
 
 	//Where one control on a card sits in the Tab order. The list is drawn in two columns, so the tree holds
 	//the cards down the left and then down the right while the eye - and the keyboard - read across. The
-	//number is the card's place in the list, times ten, so a card's squares and engine chips follow it and
-	//still come before the card after it.
-	private static int CardTab( int index, int at, int slot ) => 1000 + ( index + at ) * 10 + slot;
+	//number is the card's place in the list times a hundred, so its handful of controls follow it and still
+	//come before the next card however many engines are installed: a stride of ten collided at the third.
+	private static int CardTab( int index, int at, int slot ) => 1000 + ( index + at ) * 100 + slot;
 
 	//How long a card waits before it arrives, so the list comes in as a list rather than all at once. Written out with an invariant point: on a machine
 	//whose numbers use a comma this is a value the stylesheet cannot read, and the whole list would appear with no delay at all rather than say why.
