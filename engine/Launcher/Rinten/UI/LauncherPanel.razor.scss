@@ -237,7 +237,7 @@ LauncherPanel
 		&:hover { background-color: $veil-down; }
 	}
 
-	//Only the pin shows at rest: it is a state, and a card should say it without being pointed at.
+	//The more square and the pin show at rest: it is a state, and a card should say it without being pointed at.
 	//The four verbs keep their place in the row and in the Tab order, and arrive when the card is
 	//pointed at or the keyboard is inside it - including on a square that has just been reached.
 	//What a card can do, folded out under it: a row of lesser verbs rather than three more squares
@@ -571,7 +571,9 @@ LauncherPanel
 
 		&:hover
 		{
-			background-color: rgba( $red, 0.12 );
+			//Eight per cent rather than twelve: the wash lightens the plate under the light red text,
+			//and this is the one place it drops close to 4.5:1.
+			background-color: rgba( $red, 0.08 );
 
 			i, .caption { color: $red-text; }
 		}
@@ -1049,7 +1051,19 @@ LauncherPanel
 			position: relative;
 
 			font-size: 46px;
-			color: rgba( 255, 255, 255, 0.2 );
+
+			//At this size the icon is large text, so 3:1 is the bar - 0.38 is 3.5:1 on the ground,
+			//and it is the only thing saying the screen is empty while the scan runs.
+			color: rgba( 255, 255, 255, 0.38 );
+		}
+
+		//While the disk is still being read the icon breathes: the one state where "nothing" is not a fact yet.
+		&.looking i
+		{
+			animation-name: editor-breathe;
+			animation-duration: 1.4s;
+			animation-timing-function: ease-in-out;
+			animation-iteration-count: infinite;
 		}
 
 		.caption

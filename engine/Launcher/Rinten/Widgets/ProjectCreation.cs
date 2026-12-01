@@ -254,9 +254,14 @@ internal sealed class ProjectCreation
 
 	static string ConvertToIdent( string title )
 	{
-		return System.Text.RegularExpressions.Regex
-			.Replace( title.ToLower(), "[^A-Za-z0-9_]", "_" )
-			.Trim( '_' );
+		//A letter is a letter in any script: a project named 輪転 should not need to be renamed before it
+		//can be made. Anything that is not a letter, a digit or an underscore becomes one.
+		var said = new System.Text.StringBuilder( title.Length );
+
+		foreach ( var c in title.ToLowerInvariant() )
+			said.Append( char.IsLetterOrDigit( c ) || c == '_' ? c : '_' );
+
+		return said.ToString().Trim( '_' );
 	}
 
 	//An ident is a folder name, and 32 characters is as long as one gets.

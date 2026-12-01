@@ -279,7 +279,8 @@
 										TabIndex="@CardTab( index, at, 7 )"
 										onclick=@( () => SetEngine( project, null ) )>bundled engine</div>
 
-									@for ( var choice = 0; choice < Choices.Count; choice++ )
+									@* Two, then the page: a row of every installed build is a wall under a card. *@
+									@for ( var choice = 0; choice < Math.Min( Choices.Count, 2 ); choice++ )
 									{
 										@{ var engine = Choices[choice]; }
 
@@ -287,6 +288,13 @@
 											tooltip="Open with engine @engine.Version"
 											TabIndex="@CardTab( index, at, 8 + choice )"
 											onclick=@( () => SetEngine( project, engine.Version ) )>@engine.Version</div>
+									}
+
+									@if ( Choices.Count > 2 )
+									{
+										<div class="channel" tooltip="Every engine installed here"
+											TabIndex="@CardTab( index, at, 10 )"
+											onclick=@( () => Go( Part.Versions ) )>all versions</div>
 									}
 
 									@if ( !Choices.Any() )
@@ -310,7 +318,19 @@
 				@* Only when there is nothing anywhere: a search that misses the list but finds
 				   something on the disk is not an empty screen, and saying it is contradicts
 				   the cards underneath it. *@
-				@if ( !Shown.Any() && nearby.Count == 0 )
+				@if ( !Shown.Any() && nearby.Count == 0 && Scan.Running && !Searching )
+				{
+					@* The scan publishes per folder, so "nothing here" is only true once it has finished
+					   reading. Saying it while it is still walking turns a slow disk into a lie. *@
+					<div class="empty looking">
+						<i>search</i>
+
+						<div class="caption">Looking for projects…</div>
+
+						<div class="hint">Reading the usual folders on this machine.</div>
+					</div>
+				}
+				else if ( !Shown.Any() && nearby.Count == 0 )
 				{
 					<div class="empty">
 						@* The engine's name, at the weight of a watermark: the one
@@ -421,12 +441,14 @@
 					@if ( MissingPinProject is not null )
 					{
 						<div class="button plain danger" tooltip="Open it with the engine this launcher ships"
+							@ref="OpenAnywayButton"
 							onclick=@OpenAnyway>
 							<div class="caption">Open anyway</div>
 						</div>
 
-						<div class="button plain" onclick=@CancelMissingPin>
-							<div class="caption">Keep it closed</div>
+						<div class="button plain" tooltip="Leave it for now - the pin is unchanged"
+							onclick=@CancelMissingPin>
+							<div class="caption">Not now</div>
 						</div>
 					}
 
@@ -522,7 +544,7 @@
 
 					<div class="field" style="animation-delay: @Stagger( row++ )">
 						<div class="legend">Ident</div>
-						<div class="hint">Lowercase, no spaces - what the folder and the project file are called</div>
+						<div class="hint">Letters, digits and underscores - what the folder and the project file are called</div>
 						<TextField @ref="IdentField" class="input" />
 					</div>
 				}
@@ -769,7 +791,7 @@
 				}
 			</div>
 
-			<div class="status">@Versions.Status</div>
+			<div class="status" tooltip="@Versions.Status">@Versions.Status</div>
 		}
 	</div>
 
@@ -837,6 +859,11 @@
 
 	//A project pinned to an engine that is not installed, waiting to be told whether to open anyway.
 	private Project MissingPinProject { get; set; }
+
+	//Whether the question has just appeared and wants the keyboard on its answer.
+	private bool AskPinWantsFocus { get; set; }
+
+	private Panel OpenAnywayButton { get; set; }
 
 	//What the picker offers, read from the disk when it opens.
 	private List<EngineVersions.Installed> Choices { get; set; } = [];
@@ -1047,7 +1074,7 @@
 	//What the pin on a card means: which engine it asks for, or that the one it asks for is not here.
 	private string PinHint( string version ) => PinPresent( version )
 		? $"Opens with engine {version}"
-		: $"Engine {version} isn't installed - this project opens with this editor instead";
+		: $"Engine {version} isn't installed - opening this project will ask which engine to use";
 
 	//The words with an ampersand in them, out of the markup. Razor reads its content as markup, and an ampersand there is the
 	//start of something it has to decide about. This is not worth finding out the answer to on a name that appears four times.
@@ -1267,6 +1294,14 @@
 		MakePressable();
 		NumberTabOrder();
 
+		//The question is modal in effect: it stops the open, so its answer should be where the keyboard
+		//already is rather than at the far end of the list's numbering.
+		if ( AskPinWantsFocus && OpenAnywayButton.IsValid() )
+		{
+			AskPinWantsFocus = false;
+			OpenAnywayButton.Focus();
+		}
+
 		if ( !firstTime ) return;
 
 		Reread();
@@ -1426,6 +1461,13 @@
 					e.StopPropagation = true;
 					StartCreate();
 				}
+				else if ( e.Button == "escape" && ( MenuFor is not null || ChoosingFor is not null || MissingPinProject is not null ) )
+				{
+					//The caret lives here at launch, so Escape while it does belongs to what is open,
+					//not to the filter in the field.
+					e.StopPropagation = true;
+					CloseOverlays();
+				}
 				else if ( e.Button == "slash" && string.IsNullOrEmpty( Filter ) )
 				{
 					e.StopPropagation = true;
@@ -1490,12 +1532,16 @@
 			return;
 		}
 
-		//Escape closes what is open before it leaves where it is: a menu, then the engine picker, then the page.
+		//Escape answers the pin question first, closes what else is open, and only then leaves the page.
+		if ( e.Button == "escape" && MissingPinProject is not null )
+		{
+			CancelMissingPin();
+			return;
+		}
+
 		if ( e.Button == "escape" && ( MenuFor is not null || ChoosingFor is not null ) )
 		{
-			MenuFor = null;
-			ChoosingFor = null;
-			Choices = [];
+			CloseMenus();
 
 			StateHasChanged();
 			return;
@@ -1562,37 +1608,34 @@
 		}
 
 		var here = cards[at].Box.Rect;
+
+		//Cards in a row overlap vertically; a card with its menu open is taller than its neighbour and
+		//still shares the row, which a comparison of tops alone gets wrong.
+		static bool SharesRow( Rect a, Rect b )
+		{
+			var overlap = Math.Min( a.Top + a.Height, b.Top + b.Height ) - Math.Max( a.Top, b.Top );
+
+			return overlap > Math.Min( a.Height, b.Height ) * 0.5f;
+		}
+
 		Panel target = null;
 
 		if ( direction is "left" or "right" )
 		{
-			var row = cards
-				.Where( x => Math.Abs( x.Box.Rect.Top - here.Top ) < 4f )
-				.OrderBy( x => x.Box.Rect.Left )
-				.ToList();
-
-			var index = row.FindIndex( x => x == cards[at] );
-			var next = index + ( direction == "left" ? -1 : 1 );
-
-			if ( index >= 0 && next >= 0 && next < row.Count ) target = row[next];
+			target = cards
+				.Where( x => x != cards[at] && SharesRow( here, x.Box.Rect ) )
+				.Where( x => direction == "left" ? x.Box.Rect.Left < here.Left : x.Box.Rect.Left > here.Left )
+				.OrderBy( x => Math.Abs( x.Box.Rect.Left - here.Left ) )
+				.FirstOrDefault();
 		}
 		else
 		{
-			var away = direction == "up" ? here.Top - 4f : here.Top + 4f;
-
-			var candidates = cards
-				.Where( x => direction == "up" ? x.Box.Rect.Top < away : x.Box.Rect.Top > away )
-				.ToList();
-
-			if ( candidates.Count > 0 )
-			{
-				var edge = direction == "up" ? candidates.Max( x => x.Box.Rect.Top ) : candidates.Min( x => x.Box.Rect.Top );
-
-				target = candidates
-					.Where( x => Math.Abs( x.Box.Rect.Top - edge ) < 4f )
-					.OrderBy( x => Math.Abs( x.Box.Rect.Left - here.Left ) )
-					.FirstOrDefault();
-			}
+			target = cards
+				.Where( x => x != cards[at] && !SharesRow( here, x.Box.Rect ) )
+				.Where( x => direction == "up" ? x.Box.Rect.Top < here.Top : x.Box.Rect.Top > here.Top )
+				.OrderBy( x => Math.Abs( x.Box.Rect.Top - here.Top ) )
+				.ThenBy( x => Math.Abs( x.Box.Rect.Left - here.Left ) )
+				.FirstOrDefault();
 		}
 
 		target?.Focus();
@@ -1780,8 +1823,9 @@
 		if ( pin is not null && exe is null && !anyway )
 		{
 			MissingPinProject = project;
+			AskPinWantsFocus = true;
 
-			Notify( $"Engine {pin} isn't installed - open {project.Config?.Title ?? "this project"} with this editor instead?", true );
+			Notify( $"Engine {pin} isn't installed. Open with this editor anyway? The pin stays as it is.", true );
 
 			StateHasChanged();
 			return;
@@ -2019,6 +2063,8 @@
 		Section = Part.Projects;
 		Showing = Page.Types;
 
+		CloseMenus();
+
 		Creating = null;
 		Failure = null;
 
@@ -2044,6 +2090,8 @@
 	//project and choosing again is choosing again - keeping half of the last answer would only be a name from a template nobody picked.
 	private void Back()
 	{
+		CloseMenus();
+
 		if ( Showing == Page.Setup )
 		{
 			Creating = null;
@@ -2249,9 +2297,7 @@
 
 		Section = part;
 
-		MenuFor = null;
-		ChoosingFor = null;
-		Choices = [];
+		CloseMenus();
 
 		if ( part == Part.Projects )
 		{
@@ -2482,6 +2528,30 @@
 		DismissNotice();
 	}
 
+	//The menu and the picker, without touching the answer line.
+	private void CloseMenus()
+	{
+		MenuFor = null;
+		ChoosingFor = null;
+		Choices = [];
+	}
+
+	//What Escape answers: the question, the menu, the picker - and the refusal that belongs to the question.
+	private void CloseOverlays()
+	{
+		CloseMenus();
+
+		MissingPinProject = null;
+
+		if ( NoticeBad )
+		{
+			Notice = null;
+			NoticeBad = false;
+		}
+
+		StateHasChanged();
+	}
+
 	//Folds the card's lesser verbs out under it, and away again.
 	private void ToggleMenu( PanelEvent e, Project project )
 	{
@@ -2534,7 +2604,8 @@
 		Shown.Aggregate( 0, ( hash, x ) => HashCode.Combine( hash, x.LastOpened.Ticks, x.Pinned ) ),
 		Showing, Forward, HashCode.Combine( SetupHash, PortingPath, ArrivedPath, Section, Versions.Revision,
 			Scan.Revision, HashCode.Combine( ChoosingFor, PinRevision, installedRevision, Notice, NoticeBad,
-				HashCode.Combine( ConfirmingRemove, RemoveNote, ConfirmingDiscard, Channel, MenuFor ) ) ) );
+				HashCode.Combine( ConfirmingRemove, RemoveNote, ConfirmingDiscard, Channel,
+					HashCode.Combine( MenuFor, MissingPinProject ) ) ) ) );
 
 	//The project being made, as one number. Everything on that page is drawn from these, so a change to any of them is a page to build again.
 	private int SetupHash => Creating is null ? 0 : HashCode.Combine(

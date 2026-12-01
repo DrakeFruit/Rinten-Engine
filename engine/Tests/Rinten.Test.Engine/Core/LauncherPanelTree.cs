@@ -648,6 +648,51 @@ public class LauncherPanelTreeTests
 			$"the question stayed after it was answered\n{Describe( panel )}" );
 	}
 
+	//The caret starts in the search, and Escape there belongs to what is open - the menu, the engine
+	//picker, the pin question - not to the filter in the field.
+	[TestMethod]
+	public void EscapeClosesWhatIsOpenFromTheSearchField()
+	{
+		using var seeded = new AProjectInTheList();
+
+		File.WriteAllText( Path.Combine( seeded.Folder, ".rinten-engine" ), "0.0.0-not-installed" );
+
+		var panel = Build( out var root );
+
+		var search = panel.Descendants.First( x => x.HasClass( "search" ) );
+
+		search.Focus();
+		Tick( root, panel );
+
+		var more = panel.Descendants.First( x => x.HasClass( "card" ) ).Descendants
+			.First( x => x.HasClass( "square" ) );
+
+		more.CreateEvent( "onclick" );
+		Tick( root, panel );
+
+		Assert.IsNotNull( Showing( panel, "card-menu" ),
+			$"the card menu did not open\n{Describe( panel )}" );
+
+		search.OnButtonTyped( new ButtonEvent( ButtonCode.KEY_ESCAPE, true, KeyboardModifiers.None ) );
+		Tick( root, panel );
+
+		Assert.IsNull( Showing( panel, "card-menu" ),
+			$"Escape in the search field did not close the menu\n{Describe( panel )}" );
+
+		//The same key answers the pin question, which is the other thing that stops the list.
+		panel.Descendants.First( x => x.HasClass( "card" ) ).CreateEvent( "onclick" );
+		Tick( root, panel );
+
+		Assert.IsNotNull( panel.Descendants.FirstOrDefault( x => x.HasClass( "danger" ) && x.IsVisible && !x.IsDeleting ),
+			$"the missing pin did not ask\n{Describe( panel )}" );
+
+		search.OnButtonTyped( new ButtonEvent( ButtonCode.KEY_ESCAPE, true, KeyboardModifiers.None ) );
+		Tick( root, panel );
+
+		Assert.IsNull( panel.Descendants.FirstOrDefault( x => x.HasClass( "danger" ) && x.IsVisible && !x.IsDeleting ),
+			$"Escape did not answer the pin question\n{Describe( panel )}" );
+	}
+
 	//The icons are elements with a name in them, in the family the icons are in.
 	[TestMethod]
 	public void TheIconsAskForTheIconFont()
